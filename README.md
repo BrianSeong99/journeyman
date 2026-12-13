@@ -10,15 +10,71 @@ A journeyman was a trained craftsman who travelled from town to town, took whate
 
 Built on Circle's stack: USDC, Arc, and the Facilitator Service for x402 settlement.
 
+![A pixel-art office: contributors claim tasks from a job board, queue at the maintainer's desk, and coins leave the escrow vault when a pull request is merged](docs/journeyman.gif)
+
+*A real run, sped up four times: twelve tasks on this repository, funded and paid in USDC on Arc testnet. [Details below](#the-same-run-on-github-and-arc-testnet).*
+
 ## How it works
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Sponsor
+    participant J as Journeyman server
+    participant C as Circle facilitator
+    participant E as IssueEscrow on Arc
+    participant G as GitHub
+    actor W as Contributor
+
+    Note over S,G: Fund: one paid HTTP call (x402)
+    G->>J: issue gets the bounty label
+    J->>G: checks the task, comments "open for funding"
+    S->>J: POST /fund {repo, issue, amount}
+    J-->>S: 402 Payment Required, price in USDC
+    S->>J: same request with a signed USDC authorization
+    J->>C: settle
+    C-->>J: settled on Arc
+    J->>E: fund(bounty, amount, deadline)
+    J->>G: label funded, comment with the transaction
+
+    Note over J,W: Work: GitHub is the whole interface
+    W->>G: /claim
+    J->>G: label claimed
+    W->>G: pull request naming the issue and a payout wallet
+    J->>G: task check: funded, in scope, wallet named
+    G->>G: CI runs the task's tests
+
+    Note over J,W: Pay: the merge releases the escrow
+    G->>J: pull request merged
+    J->>G: re-reads the pull request from the API
+    J->>E: release(bounty, worker, signature)
+    E-->>W: USDC
+    J->>G: label paid, comment with the transaction, close the issue
 ```
-Requester agent ──POST /fund (x402)──▶ Bounty server ──settle──▶ Circle facilitator
-                                            │  ▲
-                                       fund │  │ merge webhook
-                                            ▼  │
-Worker agent ◀──────release────── IssueEscrow on Arc      GitHub repo
-      └──────────────── opens pull request ──────────────────▲
+
+Every task moves through the same labels, and the bot is the only one that sets them:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> bounty: maintainer labels the issue
+    bounty --> needs_info: task form incomplete
+    needs_info --> bounty: issue edited
+    bounty --> funded: x402 payment locked in escrow
+    funded --> claimed: /claim
+    claimed --> funded: 24 h pass or /unclaim
+    funded --> in_review: pull request opened
+    claimed --> in_review: pull request opened
+    in_review --> funded: pull request closed
+    in_review --> paid: merged, escrow releases
+    funded --> refunded: issue closed
+    claimed --> refunded: issue closed
+    in_review --> refunded: issue closed
+    paid --> [*]
+    refunded --> [*]
+
+    needs_info: needs-info
+    in_review: in-review
 ```
 
 1. A maintainer adds the `bounty` label to an issue. The bot comments with the funding endpoint.
@@ -34,7 +90,7 @@ You need Node 22+ and [Foundry](https://getfoundry.sh).
 
 ```bash
 make setup   # contract libs + npm install
-make test    # 30 contract tests, 43 server tests
+make test    # 30 contract tests, 53 server tests
 make demo    # whole flow on a local chain, board at http://localhost:8787
 ```
 
