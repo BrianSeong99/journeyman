@@ -1,0 +1,22 @@
+# The life of a task. Journeyman's bot moves issues through these; people only add `bounty`.
+- name: bounty
+  color: "e3e2e0"
+  description: Open for funding
+- name: funded
+  color: "fdecc8"
+  description: Reward is locked in escrow
+- name: claimed
+  color: "e8deee"
+  description: Someone has said they're working on it
+- name: in-review
+  color: "d3e5ef"
+  description: A pull request is open
+- name: paid
+  color: "dbeddb"
+  description: Merged and paid out
+- name: refunded
+  color: "ffe2dd"
+  description: Closed without a merge; reward returned
+- name: needs-info
+  color: "fadec9"
+  description: The task isn't clear enough to work on yet

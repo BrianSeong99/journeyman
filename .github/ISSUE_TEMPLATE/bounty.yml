@@ -1,0 +1,59 @@
+name: Bounty task
+description: A task someone can fund. An agent or a person fixes it and is paid when the pull request is merged.
+title: "[task] "
+labels: ["bounty"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write this so a stranger with no context can finish it. If the "Done when" check can't be run by CI, the task isn't ready.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences. What should be true after this is merged?
+      placeholder: divide() throws a DivisionByZero error instead of returning Infinity.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: The exact command CI runs and what passing looks like. This is the acceptance check.
+      placeholder: |
+        `npm test -- divide` passes, including the new case `divide(1, 0)`.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Files in scope
+      description: Paths the pull request may change. Anything else needs a maintainer's OK first.
+      placeholder: |
+        src/divide.ts
+        test/divide.test.ts (add cases only)
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What not to touch or redesign.
+      placeholder: Don't change the public API of other operators. Don't edit CI config.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Links, error output, how to reproduce. Optional.
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: Rough effort, so funders and workers know what they're looking at.
+      options:
+        - S (under an hour)
+        - M (a few hours)
+        - L (a day or more, consider splitting)
+    validations:
+      required: true
