@@ -1,20 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --color-denim: #1f2a44;
-  --color-denim-soft: #33415f;
-  --color-chalk: #e9edf2;
-  --color-chalk-deep: #d7dde6;
-  --color-ticket: #ffffff;
-  --color-slate: #5b6578;
-  --color-brass: #b8862b;
-  --color-brass-pale: #f6ecd3;
-  --color-paid: #2e7d5b;
-  --color-paid-pale: #dcefe6;
-  --color-held: #a2452f;
+  --color-ink: #37352f;
+  --color-muted: #787774;
+  --color-faint: #9b9a97;
+  --color-line: #e9e9e7;
+  --color-hover: #f1f1ef;
+  --color-page: #ffffff;
 
-  --font-display: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  /* status tags and the matching column tints */
+  --color-tag-gray: #e3e2e0;
+  --color-tag-yellow: #fdecc8;
+  --color-tag-blue: #d3e5ef;
+  --color-tag-green: #dbeddb;
+  --color-tag-red: #ffe2dd;
+  --color-col-gray: #f9f9f8;
+  --color-col-yellow: #fcf7ea;
+  --color-col-blue: #f1f7fa;
+  --color-col-green: #f2f8f2;
+  --color-col-red: #fdf3f1;
+  --color-dot-gray: #91918e;
+  --color-dot-yellow: #cb912f;
+  --color-dot-blue: #337ea9;
+  --color-dot-green: #448361;
+  --color-dot-red: #d44c47;
+
+  --font-sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 html,
@@ -24,54 +35,30 @@ body,
 }
 
 body {
-  background: var(--color-chalk);
-  color: var(--color-denim);
+  background: var(--color-page);
+  color: var(--color-ink);
   font-family: var(--font-sans);
-  font-feature-settings: "tnum";
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-brass);
-  outline-offset: 2px;
+  outline: 2px solid #2383e2;
+  outline-offset: 1px;
+  border-radius: 3px;
 }
 
-/* The punched notch on the left edge of a job ticket. */
-.ticket {
-  position: relative;
-  background: var(--color-ticket);
-  border-radius: 6px 14px 14px 6px;
-  box-shadow: 0 1px 0 var(--color-chalk-deep), 0 8px 18px -12px rgb(31 42 68 / 0.45);
+.card {
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: rgb(15 15 15 / 0.1) 0 0 0 1px, rgb(15 15 15 / 0.08) 0 2px 4px;
 }
-.ticket::before {
-  content: "";
-  position: absolute;
-  left: -7px;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  border-radius: 50%;
-  background: var(--color-chalk);
-}
-
-@keyframes stamp {
-  from {
-    opacity: 0;
-    transform: rotate(-9deg) scale(1.9);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-9deg) scale(1);
-  }
-}
-.stamp {
-  animation: stamp 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+.card:hover {
+  background: #fafaf9;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stamp {
-    animation: none;
-    transform: rotate(-9deg);
+  * {
+    transition: none !important;
   }
 }

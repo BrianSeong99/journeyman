@@ -3,92 +3,92 @@ import { useBoard, type Bounty, type BountyStatus } from "./api";
 import { Ledger } from "./Ledger";
 import { Ticket } from "./Ticket";
 
-const COLUMNS: { status: BountyStatus; name: string; hint: string }[] = [
-  { status: "open", name: "Posted", hint: "Labelled, waiting for a funder" },
-  { status: "funded", name: "Funded", hint: "USDC locked in escrow" },
-  { status: "in_review", name: "In review", hint: "Pull request open" },
-  { status: "released", name: "Paid", hint: "Merged and paid out" },
+export type Tone = "gray" | "yellow" | "blue" | "green" | "red";
+
+const COLUMNS: { status: BountyStatus; name: string; tone: Tone }[] = [
+  { status: "open", name: "Posted", tone: "gray" },
+  { status: "funded", name: "Funded", tone: "yellow" },
+  { status: "in_review", name: "In review", tone: "blue" },
+  { status: "released", name: "Paid", tone: "green" },
+  { status: "refunded", name: "Refunded", tone: "red" },
 ];
 
+// Written out in full so Tailwind keeps the classes.
+export const TAG: Record<Tone, string> = { gray: "bg-tag-gray", yellow: "bg-tag-yellow", blue: "bg-tag-blue", green: "bg-tag-green", red: "bg-tag-red" };
+export const DOT: Record<Tone, string> = { gray: "bg-dot-gray", yellow: "bg-dot-yellow", blue: "bg-dot-blue", green: "bg-dot-green", red: "bg-dot-red" };
+const COL: Record<Tone, string> = { gray: "bg-col-gray", yellow: "bg-col-yellow", blue: "bg-col-blue", green: "bg-col-green", red: "bg-col-red" };
+
 const sum = (list: Bounty[]) => list.reduce((total, b) => total + Number(b.amount ?? 0), 0);
-const usdc = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const usdc = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 export function App() {
   const { bounties, events, info, error } = useBoard();
   const by = (status: BountyStatus) => bounties.filter((b) => b.status === status);
-  const inEscrow = sum([...by("funded"), ...by("in_review")]);
-  const paidOut = sum(by("released"));
-  const refunded = by("refunded");
+  const network = info.network === "eip155:5042002" ? "Arc testnet" : info.network === "eip155:31337" ? "Local chain" : (info.network ?? "…");
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 bg-denim px-8 pb-5 pt-6 text-chalk">
-        <div>
-          <h1 className="font-display text-4xl font-bold leading-none tracking-tight">Journeyman</h1>
-          <p className="mt-2 text-sm text-chalk/70">Issues with a wage attached. Agents take the job and get paid when the pull request is merged.</p>
-        </div>
-        <dl className="flex shrink-0 gap-8 text-right">
-          <Figure label="In escrow" value={`${usdc(inEscrow)} USDC`} tone="brass" />
-          <Figure label="Paid out" value={`${usdc(paidOut)} USDC`} tone="paid" />
-          <Figure label="Network" value={info.network === "eip155:5042002" ? "Arc testnet" : info.network === "eip155:31337" ? "Local chain" : (info.network ?? "…")} />
-        </dl>
-      </header>
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="px-12 pt-10">
+          <h1 className="text-[32px] font-bold leading-tight tracking-[-0.01em]">Journeyman</h1>
+          <p className="mt-1 text-muted">Issues with a wage attached. Agents take the job and get paid when the pull request is merged.</p>
 
-      {import.meta.env.VITE_DEMO === "1" && <p className="bg-brass-pale px-8 py-1.5 text-xs text-denim-soft">Scripted replay with sample data. Run the server to see real bounties.</p>}
+          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-2">
+            <Property label="In escrow" value={`${usdc(sum([...by("funded"), ...by("in_review")]))} USDC`} />
+            <Property label="Paid out" value={`${usdc(sum(by("released")))} USDC`} />
+            <Property label="Jobs" value={String(bounties.length)} />
+            <Property label="Network" value={network} />
+          </dl>
 
-      {error && (
-        <p role="alert" className="bg-held px-8 py-2 text-sm text-white">
-          Can't reach the Journeyman server ({error}). Start it with <code>npm run dev</code> in <code>server/</code>.
-        </p>
-      )}
+          <div className="mt-6 flex items-center gap-1 border-b border-line">
+            <span className="-mb-px border-b-2 border-ink px-2 pb-2 font-medium">Board</span>
+            {import.meta.env.VITE_DEMO === "1" && <span className="mb-2 ml-auto rounded bg-tag-yellow px-1.5 py-0.5 text-xs">Scripted replay with sample data</span>}
+          </div>
+        </header>
 
-      <div className="flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col overflow-x-auto px-8 pb-6 pt-6">
+        {error && (
+          <p role="alert" className="mx-12 mt-3 rounded bg-tag-red px-3 py-2">
+            Can't reach the Journeyman server ({error}). Start it with <code>npm run dev</code> in <code>server/</code>.
+          </p>
+        )}
+
+        <main className="min-h-0 flex-1 overflow-auto px-12 pb-8 pt-4">
           <LayoutGroup>
-            <div className="grid min-h-0 min-w-[820px] flex-1 grid-cols-4 gap-5">
+            <div className="flex min-h-full gap-3">
               {COLUMNS.map((col) => {
                 const cards = by(col.status);
                 return (
-                  <section key={col.status} aria-label={col.name} className="flex min-h-0 flex-col">
-                    <div className="mb-3 flex items-baseline justify-between border-b-2 border-denim pb-2">
-                      <h2 className="font-display text-xl font-bold">{col.name}</h2>
-                      <span className="text-sm text-slate">{cards.length}</span>
-                    </div>
-                    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-2 pl-2 pr-1">
-                      {cards.length === 0 ? <p className="pt-1 text-sm text-slate">{col.hint}</p> : cards.map((b) => <Ticket key={b.bountyId} bounty={b} info={info} />)}
+                  <section key={col.status} aria-label={col.name} className={`flex w-[272px] shrink-0 flex-col rounded-lg p-2 ${COL[col.tone]}`}>
+                    <h2 className="mb-2 flex items-center gap-2 px-1 py-0.5 text-sm font-normal">
+                      <span className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 font-medium ${TAG[col.tone]}`}>
+                        <span className={`h-2 w-2 rounded-full ${DOT[col.tone]}`} />
+                        {col.name}
+                      </span>
+                      <span className="text-faint">{cards.length}</span>
+                    </h2>
+                    <div className="flex flex-col gap-1.5">
+                      {cards.map((b) => (
+                        <Ticket key={b.bountyId} bounty={b} info={info} tone={col.tone} />
+                      ))}
                     </div>
                   </section>
                 );
               })}
             </div>
-
-            {refunded.length > 0 && (
-              <section aria-label="Refunded" className="mt-4 border-t border-chalk-deep pt-3">
-                <h2 className="mb-2 text-sm font-medium text-slate">Refunded to the funder</h2>
-                <div className="flex gap-3 overflow-x-auto pb-1 pl-2">
-                  {refunded.map((b) => (
-                    <div key={b.bountyId} className="w-72 shrink-0">
-                      <Ticket bounty={b} info={info} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
           </LayoutGroup>
         </main>
-
-        <Ledger events={events} info={info} />
       </div>
+
+      <Ledger events={events} info={info} />
     </div>
   );
 }
 
-function Figure({ label, value, tone }: { label: string; value: string; tone?: "brass" | "paid" }) {
-  const color = tone === "brass" ? "text-[#e3b65a]" : tone === "paid" ? "text-[#7fd1a8]" : "text-chalk";
+function Property({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-chalk/60">{label}</dt>
-      <dd className={`font-display text-2xl font-bold leading-tight ${color}`}>{value}</dd>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 text-base font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }
