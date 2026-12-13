@@ -16,9 +16,9 @@
  * contributors post as themselves; otherwise they post through your account.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
 import { Octokit } from "@octokit/rest";
 import type { Hono } from "hono";
@@ -68,6 +68,16 @@ interface Task {
   assignee?: string;
   pull?: { number: number; url: string; summary?: string };
   error?: string;
+  /** Contributors still writing a proposal, and when the current wait began. */
+  busy?: string[];
+  since?: number;
+  history: Step[];
+}
+interface Step {
+  at: number;
+  kind: "issue" | "funded" | "proposal" | "assigned" | "pull" | "paid" | "stopped";
+  text: string;
+  url?: string;
 }
 
 /** What differs between the local stand-in and the real thing. */
@@ -76,6 +86,10 @@ interface Driver {
   store: Store;
   sponsor: PrivateKeyAccount;
   banner: string[];
+  /** Where a transaction can be looked up, when there is a public explorer. */
+  explorer?: string;
+  /** USDC held by the wallet that pays for tasks, and by the escrow contract. */
+  balances(): Promise<{ sponsor: bigint; escrow: bigint }>;
   readIssue(repo: string, issue: number): Promise<{ title: string; body: string; url: string }>;
   /** Opens a new issue on the repository, as you. */
   createIssue(repo: string, title: string, body: string): Promise<{ issue: number; url: string }>;
@@ -95,13 +109,69 @@ interface Driver {
 }
 
 const driver = LIVE ? await live() : await local();
+
+// ---- state: the conversation and the tasks live here, not in the browser --------
+interface Message {
+  id: number;
+  at: number;
+  from: "bot" | "you";
+  text: string;
+  /** A line shown in monospace under the text, for the payment receipt. */
+  mono?: string;
+  tone?: "error";
+}
+interface Chat {
+  messages: Message[];
+  /** What the chat is waiting for: a link, the text of a new issue, or a reward. */
+  stage: "link" | "text" | "amount";
+  repo?: string;
+  task?: string;
+}
+const GREETING = "Paste a link to your GitHub repository and tell me what needs doing, or paste a link to an issue that already exists. I'll put a USDC reward on it, collect proposals from contributors, and you pay only when you merge the work.";
 const tasks = new Map<string, Task>();
+let chat: Chat = { messages: [], stage: "link" };
+/** Live runs are kept on disk so a restart, like a refresh, loses nothing. A local run's chain does not outlive the process, so neither does its state. */
+const stateFile = LIVE ? (process.env.STUDIO_STATE ?? join(new URL("..", import.meta.url).pathname, "data", "studio-state.json")) : null;
+const save = () => {
+  if (!stateFile) return;
+  mkdirSync(dirname(stateFile), { recursive: true });
+  writeFileSync(stateFile, JSON.stringify({ chat, tasks: [...tasks.values()] }, null, 2));
+};
+if (stateFile && existsSync(stateFile)) {
+  const saved = JSON.parse(readFileSync(stateFile, "utf8")) as { chat: Chat; tasks: Task[] };
+  chat = saved.chat;
+  for (const t of saved.tasks) {
+    // Anything that was mid-flight when the studio stopped can be picked up with "Try again".
+    if (t.state === "proposing" || t.state === "working") {
+      t.error = "The studio was restarted while this was running.";
+      t.state = "failed";
+    }
+    tasks.set(`${t.repo}#${t.issue}`, t);
+  }
+}
+const tell = (from: Message["from"], text: string, extra: Partial<Message> = {}) => {
+  chat.messages.push({ id: (chat.messages.at(-1)?.id ?? 0) + 1, at: Date.now(), from, text, ...extra });
+  if (chat.messages.length > 300) chat.messages.splice(0, chat.messages.length - 300);
+  save();
+};
+if (chat.messages.length === 0) tell("bot", GREETING);
+
 const key = (repo: string, issue: number) => `${repo}#${issue}`;
 const caption = (line: string) => driver.store.log("caption", line);
+/** One line in a task's timeline. */
+const mark = (task: Task, kind: Step["kind"], text: string, url?: string) => {
+  task.history.push({ at: Date.now(), kind, text, url });
+  save();
+};
+const txLink = (hash?: string) => (hash && driver.explorer ? `${driver.explorer}/tx/${hash}` : undefined);
 const parseLink = (input: string) => {
   const m = /(?:github\.com\/)?([\w.-]+)\/([\w.-]+)(?:\/issues\/|#)(\d+)/.exec(input.trim());
   if (!m) throw new Error("Paste a link to a GitHub repository or to one of its issues, like https://github.com/owner/name or https://github.com/owner/name/issues/12");
   return { repo: `${m[1]}/${m[2]}`.toLowerCase(), issue: Number(m[3]) };
+};
+const parseRepo = (input: string) => {
+  const m = /^(?:https?:\/\/)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(input.trim());
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
 };
 const find = (body: Record<string, unknown>) => {
   const task = tasks.get(key(String(body.repo), Number(body.issue)));
@@ -111,6 +181,8 @@ const find = (body: Record<string, unknown>) => {
 const fail = (task: Task, err: unknown) => {
   task.state = "failed";
   task.error = err instanceof Error ? err.message : String(err);
+  mark(task, "stopped", task.error);
+  tell("bot", `#${task.issue} stopped: ${task.error} Open the task on the right to try again.`, { tone: "error" });
   say(`${key(task.repo, task.issue)} failed: ${task.error}`);
 };
 
@@ -123,57 +195,102 @@ const route = (path: string, fn: (body: Record<string, unknown>) => Promise<unkn
     }
   });
 
-driver.app.get("/studio/mode", (c) => c.json({ live: LIVE, contributors: PERSONAS.map(({ name, style }) => ({ name, style })) }));
-driver.app.get("/studio/tasks", (c) => c.json([...tasks.values()]));
+// Balances are read from the chain at most every few seconds, however often the page asks.
+let wallet = { address: driver.sponsor.address as string, usdc: "…", escrow: "…", at: 0 };
+const readWallet = async () => {
+  if (Date.now() - wallet.at < 5000) return wallet;
+  wallet.at = Date.now();
+  const b = await driver.balances().catch(() => null);
+  if (b) wallet = { ...wallet, usdc: fromBaseUnits(b.sponsor), escrow: fromBaseUnits(b.escrow) };
+  return wallet;
+};
+driver.app.get("/studio/state", async (c) => {
+  const w = await readWallet();
+  return c.json({
+    live: LIVE,
+    contributors: PERSONAS.map(({ name, style }) => ({ name, style })),
+    wallet: { address: w.address, usdc: w.usdc, escrow: w.escrow, faucet: LIVE ? "https://faucet.circle.com" : null, explorer: driver.explorer ? `${driver.explorer}/address/${w.address}` : null },
+    chat: { messages: chat.messages, stage: chat.stage },
+    tasks: [...tasks.values()],
+  });
+});
 /** The open feed: funded tasks nobody has been assigned yet. This is what an agent polls to find work. */
 driver.app.get("/api/tasks", (c) =>
   c.json([...tasks.values()].filter((t) => ["funded", "proposing", "proposed"].includes(t.state)).map((t) => ({ repo: t.repo, issue: t.issue, title: t.title, url: t.url, rewardUsdc: t.reward, proposals: t.proposals.length }))),
 );
 
-const parseRepo = (input: string) => {
-  const m = /^(?:https?:\/\/)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(input.trim());
-  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
-};
-/** A link to an issue puts that issue on the board. A link to a repository asks what the issue should say, then opens it. */
-route("/studio/issue", async ({ link, repo: forRepo, text }) => {
-  if (forRepo && text) {
-    const name = parseRepo(String(forRepo));
-    if (!name) throw new Error("That doesn't look like a GitHub repository");
-    const [first = "", ...rest] = String(text).trim().split("\n");
-    const title = first.trim().slice(0, 200);
-    if (title.length < 4) throw new Error("Write the issue in a sentence or more. The first line becomes its title.");
-    const body = rest.join("\n").trim();
-    const made = await driver.createIssue(name, title, body);
-    const task: Task = { repo: name, issue: made.issue, title, body, url: made.url, state: "new", proposals: [] };
-    tasks.set(key(name, made.issue), task);
-    say(`${key(name, made.issue)} opened: ${title}`);
-    return task;
+/** Everything typed into the chat comes here. What it means depends on what the chat last asked for. */
+route("/studio/chat", async ({ text: raw }) => {
+  const text = String(raw ?? "").trim();
+  if (!text) throw new Error("Say something first");
+  tell("you", text);
+  try {
+    if (chat.stage === "amount") await fund(tasks.get(chat.task!)!, text.replace(/\s*usdc$/i, ""));
+    else if (chat.stage === "text") await writeIssue(chat.repo!, text);
+    else await takeLink(text);
+  } catch (err) {
+    tell("bot", (err as Error).message, { tone: "error" });
   }
-  const repoOnly = parseRepo(String(link ?? ""));
-  if (repoOnly) return { needsText: true, repo: repoOnly };
-  const { repo, issue } = parseLink(String(link ?? ""));
+  save();
+  return { ok: true };
+});
+route("/studio/chat/reset", async () => {
+  chat = { messages: [], stage: "link" };
+  tell("bot", GREETING);
+  return { ok: true };
+});
+
+const askReward = (task: Task, verb: string) => {
+  chat.stage = "amount";
+  chat.task = key(task.repo, task.issue);
+  tell("bot", `${verb} issue #${task.issue} in ${task.repo}: **${task.title}**. How much USDC do you want to put on it?`);
+};
+
+async function takeLink(text: string) {
+  const repoOnly = parseRepo(text);
+  if (repoOnly) {
+    chat.stage = "text";
+    chat.repo = repoOnly;
+    return tell("bot", `${repoOnly}, got it. What needs doing? Write it the way you'd write the issue: the first line becomes the title, anything after it the description.`);
+  }
+  const { repo, issue } = parseLink(text);
   const existing = tasks.get(key(repo, issue));
-  if (existing) return existing;
+  if (existing) {
+    if (existing.state === "new") return askReward(existing, "Found");
+    return tell("bot", `#${issue} is already on the board, on the right.`);
+  }
   const found = await driver.readIssue(repo, issue);
-  const task: Task = { repo, issue, ...found, state: "new", proposals: [] };
+  const task: Task = { repo, issue, ...found, state: "new", proposals: [], history: [] };
   tasks.set(key(repo, issue), task);
+  mark(task, "issue", "Issue added to the studio", task.url);
   say(`${key(repo, issue)}: ${task.title}`);
   const already = await driver.funded(task);
   if (already) {
     task.reward = already;
-    say(`${key(repo, issue)} already holds ${already} USDC in escrow; picking it up from there`);
-    collect(task);
-    return { ...task, resumed: true };
+    mark(task, "funded", `${already} USDC was already in escrow from an earlier session`);
+    tell("bot", `#${issue} already has ${already} USDC in escrow from an earlier session. Picking it up from there: asking contributors for proposals.`);
+    return collect(task);
   }
-  return task;
-});
+  askReward(task, "Found");
+}
+
+async function writeIssue(repo: string, text: string) {
+  const [first = "", ...rest] = text.split("\n");
+  const title = first.trim().slice(0, 200);
+  if (title.length < 4) throw new Error("Write the issue in a sentence or more. The first line becomes its title.");
+  const body = rest.join("\n").trim();
+  const made = await driver.createIssue(repo, title, body);
+  const task: Task = { repo, issue: made.issue, title, body, url: made.url, state: "new", proposals: [], history: [] };
+  tasks.set(key(repo, made.issue), task);
+  mark(task, "issue", "Issue opened", made.url);
+  say(`${key(repo, made.issue)} opened: ${title}`);
+  chat.repo = undefined;
+  askReward(task, "Opened");
+}
 
 /** Puts the reward on the issue with one paid call, then asks the contributors for proposals. */
-route("/studio/fund", async (body) => {
-  const task = find(body);
-  const amount = String(body.amount ?? "");
+async function fund(task: Task, amount: string) {
   if (!/^\d{1,2}(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) throw new Error("Give the reward as a number of USDC, like 0.05");
-  if (task.state !== "new") throw new Error("That task is already funded");
   await driver.open(task);
   const init = { method: "POST", headers: json, body: JSON.stringify({ repo: task.repo, issue: task.issue, amount }) };
   const quote = await fetch(`${BASE}/fund`, init);
@@ -182,45 +299,60 @@ route("/studio/fund", async (body) => {
   const receipt = (await paid.json()) as { fundTx?: string; error?: string };
   if (!paid.ok) throw new Error(receipt.error ?? `funding failed with ${paid.status}`);
   task.reward = amount;
+  chat.stage = "link";
+  chat.task = undefined;
+  mark(task, "funded", `${amount} USDC locked in escrow`, txLink(receipt.fundTx));
+  tell("bot", "Done, with one paid call. The task is now on the open feed where contributors look for work. Proposals will arrive on the right.", { mono: `POST /fund → ${quote.status} Payment Required → signed → ${amount} USDC in escrow` });
   say(`${key(task.repo, task.issue)} funded with ${amount} USDC`);
   caption(`#${task.issue} is funded: ${amount} USDC locked in escrow, and listed for contributors`);
   collect(task);
-  return { quoteStatus: quote.status, fundTx: receipt.fundTx, reward: amount };
-});
+}
 
 /** Asks every contributor who has not proposed yet for a proposal. */
 function collect(task: Task) {
   task.state = "proposing";
   task.error = undefined;
+  task.busy = PERSONAS.filter((p) => !task.proposals.some((x) => x.by === p.name)).map((p) => p.name);
+  task.since = Date.now();
+  save();
   let lastError = "";
   void Promise.all(
-    PERSONAS.filter((p) => !task.proposals.some((x) => x.by === p.name)).map(async (p, i) => {
+    PERSONAS.filter((p) => task.busy!.includes(p.name)).map(async (p, i) => {
       await sleep(PACE * (i + 1));
       try {
         const proposal = await driver.propose(task, p);
         task.proposals.push(proposal);
+        mark(task, "proposal", `${p.name} sent a proposal`, proposal.url);
         say(`${key(task.repo, task.issue)}: proposal from ${p.name}`);
         caption(`${p.name} proposes a way to do #${task.issue}`);
       } catch (err) {
         lastError = (err as Error).message;
         say(`${key(task.repo, task.issue)}: ${p.name} could not propose: ${lastError}`);
+      } finally {
+        task.busy = task.busy!.filter((n) => n !== p.name);
+        save();
       }
     }),
   ).then(() => {
     if (task.state !== "proposing") return;
     if (task.proposals.length === 0) return fail(task, new Error(`No contributor could send a proposal. ${lastError}`));
     task.state = "proposed";
+    tell("bot", `${task.proposals.length} proposals are in for #${task.issue}. Read them on the right and assign the one you like.`);
   });
 }
 
 function startWork(task: Task, persona: Persona) {
   task.state = "working";
   task.error = undefined;
+  task.since = Date.now();
+  save();
   void driver
     .work(task, persona)
     .then((pull) => {
       task.pull = pull;
       task.state = "review";
+      mark(task, "pull", `${persona.name} opened pull request #${pull.number}`, LIVE ? pull.url : undefined);
+      tell("bot", `${persona.name} opened pull request #${pull.number} for #${task.issue}. Review it on the right, then merge. The merge releases the reward.`);
       say(`${key(task.repo, task.issue)}: pull request #${pull.number} by ${persona.name}`);
       caption(`${persona.name} opens pull request #${pull.number} for #${task.issue}`);
     })
@@ -245,8 +377,9 @@ route("/studio/assign", async (body) => {
   if (!persona || !task.proposals.some((p) => p.by === persona.name)) throw new Error("Pick one of the contributors who sent a proposal");
   if (task.assignee) throw new Error(`Already assigned to ${task.assignee}`);
   task.assignee = persona.name;
-  task.state = "working";
   await driver.assign(task, persona);
+  mark(task, "assigned", `You assigned ${persona.name}`);
+  tell("bot", `#${task.issue} is assigned to ${persona.name}. It's working on the change now.`);
   say(`${key(task.repo, task.issue)} assigned to ${persona.name}`);
   caption(`#${task.issue} is assigned to ${persona.name}, who starts work`);
   startWork(task, persona);
@@ -255,6 +388,9 @@ route("/studio/assign", async (body) => {
 
 const settle = (task: Task) => {
   task.state = "paid";
+  const payout = driver.store.get(bountyIdOf(task.repo, task.issue))?.payoutTx;
+  mark(task, "paid", `Merged. ${task.reward} USDC released to ${task.assignee}`, txLink(payout));
+  tell("bot", `#${task.issue} is merged and paid: ${task.reward} USDC went from escrow to ${task.assignee}. Paste another repository or issue any time.`);
   say(`${key(task.repo, task.issue)}: merged and paid`);
   caption(`Pull request #${task.pull?.number} is merged, and ${task.reward} USDC leaves escrow for ${task.assignee}`);
 };
@@ -278,6 +414,7 @@ const built = serveBoard(driver.app);
 const server = serve({ fetch: driver.app.fetch, port: PORT });
 console.log(`\nStudio is up${built ? "" : "  (the page is not built: run `npm run build:web`)"}.\n\n  Open       ${BASE}/#studio\n${driver.banner.map((l) => `  ${l}`).join("\n")}\n`);
 const stop = () => {
+  save();
   server.close();
   driver.stop();
   process.exit(0);
@@ -313,6 +450,7 @@ async function local(): Promise<Driver> {
       return { title: `Issue #${issue} in ${repo}`, body: "", url };
     },
     funded: async () => null,
+    balances: async () => ({ sponsor: await t.balanceOf(sponsor.address), escrow: await t.balanceOf(t.escrowAddress) }),
     async createIssue(repo) {
       const issue = ++issues;
       return { issue, url: `https://github.com/${repo}/issues/${issue}` };
@@ -444,6 +582,7 @@ async function live(): Promise<Driver> {
     app,
     store,
     sponsor: acct.sponsor,
+    explorer: EXPLORER,
     banner: [
       `Mode       LIVE. Comments and pull requests are posted to the repository of the issue you paste, as ${me} or the installed Apps`,
       "Chain      Arc testnet, settled by Circle's x402 facilitator",
@@ -457,6 +596,7 @@ async function live(): Promise<Driver> {
       if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to run it through the studio`);
       return { title: data.title, body: data.body ?? "", url: data.html_url };
     },
+    balances: async () => ({ sponsor: await balance(acct.sponsor.address), escrow: await balance(escrowAddress) }),
     async funded(task) {
       const bountyId = bountyIdOf(task.repo, task.issue);
       const onchain = await escrow.read(bountyId);

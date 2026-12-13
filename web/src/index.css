@@ -307,3 +307,19 @@ body {
     max-width: 34vw;
   }
 }
+
+/* Something new on the studio board: a proposal, a pull request. */
+.arrive {
+  animation: arrive 320ms ease-out both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrive {
+    animation: none;
+  }
+}

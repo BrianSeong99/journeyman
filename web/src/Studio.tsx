@@ -9,6 +9,12 @@ interface Proposal {
   text: string;
   url?: string;
 }
+interface Step {
+  at: number;
+  kind: "issue" | "funded" | "proposal" | "assigned" | "pull" | "paid" | "stopped";
+  text: string;
+  url?: string;
+}
 interface Task {
   repo: string;
   issue: number;
@@ -21,15 +27,25 @@ interface Task {
   assignee?: string;
   pull?: { number: number; url: string; summary?: string };
   error?: string;
-}
-interface Mode {
-  live: boolean;
-  contributors: { name: string; style: string }[];
+  busy?: string[];
+  since?: number;
+  history: Step[];
 }
 interface Message {
   id: number;
+  at: number;
   from: "bot" | "you";
-  body: ReactNode;
+  text: string;
+  mono?: string;
+  tone?: "error";
+}
+/** Everything the page shows comes from the server, so a refresh loses nothing. */
+interface State {
+  live: boolean;
+  contributors: { name: string; style: string }[];
+  wallet: { address: string; usdc: string; escrow: string; faucet: string | null; explorer: string | null };
+  chat: { messages: Message[]; stage: "link" | "text" | "amount" };
+  tasks: Task[];
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
@@ -39,6 +55,11 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data;
 }
 const id = (t: Pick<Task, "repo" | "issue">) => `${t.repo}#${t.issue}`;
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 
 const STATES: Record<Task["state"], { label: string; tone: Tone }> = {
   new: { label: "Not funded", tone: "gray" },
@@ -53,163 +74,134 @@ const STATES: Record<Task["state"], { label: string; tone: Tone }> = {
 
 /** Chat on the left to put an issue up for work; the board on the right to run it. */
 export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; events: LedgerEvent[]; info: Info; error: string | null }) {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [mode, setMode] = useState<Mode | null>(null);
-  /** The task the chat is asking a reward for. */
-  const [pending, setPending] = useState<Task | null>(null);
-  /** The repository the chat is waiting to hear an issue for. */
-  const [writing, setWriting] = useState<string | null>(null);
+  const [state, setState] = useState<State | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [view, setView] = useState<"board" | "office">("board");
   const [acting, setActing] = useState<string | null>(null);
-  const nextId = useRef(0);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [showWallet, setShowWallet] = useState(false);
+  const [now, setNow] = useState(Date.now());
   const end = useRef<HTMLDivElement>(null);
-  const told = useRef(new Map<string, string>());
+  const seen = useRef(new Map<string, string>());
 
-  const tell = (from: Message["from"], body: ReactNode) => setMessages((m) => [...m, { id: nextId.current++, from, body }]);
-  const fail = (err: unknown) => tell("bot", <span className="text-dot-red">{err instanceof Error ? err.message : "Something went wrong."}</span>);
-
-  useEffect(() => {
-    tell("bot", "Paste a link to your GitHub repository and tell me what needs doing, or paste a link to an issue that already exists. I'll put a USDC reward on it, collect proposals from contributors, and you pay only when you merge the work.");
-    fetch("/studio/mode")
+  const refresh = () =>
+    fetch("/studio/state")
       .then((r) => r.json())
-      .then(setMode)
+      .then(setState)
       .catch(() => {});
-    const poll = () =>
-      fetch("/studio/tasks")
-        .then((r) => (r.ok ? r.json() : []))
-        .then(setTasks)
-        .catch(() => {});
-    void poll();
-    const timer = setInterval(poll, 1200);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    void refresh();
+    const poll = setInterval(refresh, 1000);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      clearInterval(poll);
+      clearInterval(tick);
+    };
   }, []);
+
+  const messages = state?.chat.messages ?? [];
+  const tasks = state?.tasks ?? [];
+  const stage = state?.chat.stage ?? "link";
+  const lastMessage = messages.at(-1)?.id;
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
+  }, [lastMessage, busy]);
 
-  // The chat narrates each task once per state, so you can follow along without watching the board.
+  // Open the task that just needs you: proposals to read, or a pull request to merge.
   useEffect(() => {
     for (const t of tasks) {
-      const mark = `${t.state}:${t.proposals.length}`;
-      const before = told.current.get(id(t));
-      if (before === mark) continue;
-      told.current.set(id(t), mark);
-      if (before === undefined && t.state !== "proposing") continue;
-      if (t.state === "proposed") {
-        setOpen(id(t));
-        tell("bot", `${t.proposals.length} proposals are in for #${t.issue}. Read them on the right and assign the one you like.`);
-      } else if (t.state === "review" && t.pull) {
-        setOpen(id(t));
-        tell("bot", `${t.assignee} opened pull request #${t.pull.number} for #${t.issue}. Review it, then merge. The merge releases the reward.`);
-      } else if (t.state === "paid") {
-        tell("bot", `#${t.issue} is merged and paid: ${t.reward} USDC went from escrow to ${t.assignee}. Paste another issue any time.`);
-      } else if (t.state === "failed") {
-        tell("bot", <span className="text-dot-red">#{t.issue} stopped: {t.error}</span>);
-      }
+      const before = seen.current.get(id(t));
+      seen.current.set(id(t), t.state);
+      if (before !== t.state && (t.state === "proposing" || t.state === "proposed" || t.state === "review")) setOpen(id(t));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
 
-  const takeLink = async (text: string) => {
-    tell("you", text);
+  const send = async (text: string) => {
+    if (!text.trim() || busy) return;
+    setDraft("");
     setBusy(true);
     try {
-      const task = await post<Task & { needsText?: boolean; resumed?: boolean }>("/studio/issue", writing ? { repo: writing, text } : { link: text });
-      if (task.needsText) {
-        setWriting(task.repo);
-        tell("bot", `${task.repo}, got it. What needs doing? Write it the way you'd write the issue: the first line becomes the title, anything after it the description.`);
-        return;
-      }
-      setWriting(null);
-      if (task.state !== "new") {
-        setOpen(id(task));
-        tell("bot", task.resumed ? `#${task.issue} already has ${task.reward} USDC in escrow from an earlier session. Picking it up from there: asking contributors for proposals.` : `#${task.issue} is already on the board.`);
-      } else {
-        setPending(task);
-        tell(
-          "bot",
-          <>
-            {writing ? "Opened" : "Found"} issue #{task.issue} in {task.repo}: <b>{task.title}</b>. How much USDC do you want to put on it?
-          </>,
-        );
-      }
+      await post("/studio/chat", { text });
     } catch (err) {
-      fail(err);
+      setProblem(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
+      await refresh();
       setBusy(false);
     }
   };
-
-  const fund = async (amount: string) => {
-    if (!pending) return;
-    const task = pending;
-    tell("you", `${amount} USDC`);
-    setBusy(true);
-    try {
-      const r = await post<{ quoteStatus: number; reward: string }>("/studio/fund", { repo: task.repo, issue: task.issue, amount });
-      setPending(null);
-      setOpen(id(task));
-      tell(
-        "bot",
-        <>
-          Done, with one paid call:
-          <span className="mt-1.5 block font-mono text-xs text-muted">
-            POST /fund → {r.quoteStatus} Payment Required → signed → {r.reward} USDC in escrow
-          </span>
-          <span className="mt-1.5 block">The task is now on the open feed where contributors look for work. Proposals will arrive on the right.</span>
-        </>,
-      );
-    } catch (err) {
-      fail(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const act = async (label: string, path: string, body: object) => {
     setActing(label);
+    setProblem(null);
     try {
       await post(path, body);
     } catch (err) {
-      fail(err);
+      setProblem(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
+      await refresh();
       setActing(null);
     }
   };
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const text = draft.trim();
-    if (!text || busy) return;
-    setDraft("");
-    if (pending) void fund(text.replace(/\s*usdc$/i, ""));
-    else void takeLink(text);
+    void send(draft);
   };
 
   return (
     <div className="flex h-full">
       <aside aria-label="Chat" className="flex w-[400px] shrink-0 flex-col border-r border-line bg-col-gray">
         <header className="border-b border-line px-5 py-4">
-          <h1 className="text-base font-semibold">Journeyman studio</h1>
-          <p className="mt-0.5 text-xs text-muted">Put USDC on an issue. Pick a proposal. Pay on merge.</p>
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-base font-semibold">Journeyman studio</h1>
+              <p className="mt-0.5 text-xs text-muted">Put USDC on an issue. Pick a proposal. Pay on merge.</p>
+            </div>
+            {state && (
+              <button onClick={() => setShowWallet((v) => !v)} aria-expanded={showWallet} className="shrink-0 rounded-md border border-line bg-white px-2.5 py-1 text-right text-xs hover:bg-hover">
+                <span className="block text-muted">Agent wallet</span>
+                <span className="block font-semibold tabular-nums">{state.wallet.usdc} USDC</span>
+              </button>
+            )}
+          </div>
+          {state && showWallet && (
+            <div className="card mt-3 space-y-1.5 px-3 py-2.5 text-xs">
+              <p className="text-muted">This wallet pays for the tasks you fund. It signs each x402 payment; it never sends a transaction itself, so it needs USDC but no gas.</p>
+              <p className="break-all font-mono">{state.wallet.address}</p>
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
+                <button onClick={() => void navigator.clipboard?.writeText(state.wallet.address)} className="underline">
+                  Copy address
+                </button>
+                {state.wallet.faucet && (
+                  <a href={state.wallet.faucet} target="_blank" rel="noreferrer" className="underline">
+                    Get testnet USDC
+                  </a>
+                )}
+                {state.wallet.explorer && (
+                  <a href={state.wallet.explorer} target="_blank" rel="noreferrer" className="underline">
+                    View on explorer
+                  </a>
+                )}
+              </div>
+              <p className="text-muted">To top it up, send USDC to this address{state.live ? " on Arc testnet" : " (on the local chain it starts with 1000 test USDC)"}. Held in escrow right now: {state.wallet.escrow} USDC.</p>
+            </div>
+          )}
         </header>
 
         <div className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 py-4" aria-live="polite">
           {messages.map((m) => (
             <div key={m.id} className={m.from === "you" ? "flex justify-end" : "flex"}>
-              <div className={`min-w-0 max-w-[92%] break-words rounded-lg px-3 py-2 leading-snug ${m.from === "you" ? "bg-ink text-white" : "card"}`}>{m.body}</div>
+              <div className={`min-w-0 max-w-[92%] break-words rounded-lg px-3 py-2 leading-snug ${m.from === "you" ? "whitespace-pre-wrap bg-ink text-white" : "card"} ${m.tone === "error" ? "text-dot-red" : ""}`}>
+                {m.from === "you" ? m.text : <Markdown text={m.text} />}
+                {m.mono && <span className="mt-1.5 block font-mono text-xs text-muted">{m.mono}</span>}
+              </div>
             </div>
           ))}
-          {busy && <p className="px-1 text-xs text-muted">Working…</p>}
-          {pending && !busy && (
+          {busy && <Dots label="Working" />}
+          {stage === "amount" && !busy && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {["0.01", "0.05", "0.10"].map((a) => (
-                <button key={a} onClick={() => void fund(a)} className="rounded-full border border-line bg-white px-3 py-1 text-xs hover:bg-hover">
+                <button key={a} onClick={() => void send(a)} className="rounded-full border border-line bg-white px-3 py-1 text-xs hover:bg-hover">
                   {a} USDC
                 </button>
               ))}
@@ -220,7 +212,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
 
         <form onSubmit={submit} className="border-t border-line p-3">
           <label className="sr-only" htmlFor="studio-input">
-            {pending ? "Reward in USDC" : writing ? "What needs doing" : "GitHub repository or issue link"}
+            {stage === "amount" ? "Reward in USDC" : stage === "text" ? "What needs doing" : "GitHub repository or issue link"}
           </label>
           <textarea
             id="studio-input"
@@ -230,20 +222,21 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
               if (e.key === "Enter" && !e.shiftKey) submit(e);
             }}
             disabled={busy}
-            rows={writing && !pending ? 4 : 1}
-            placeholder={pending ? "Reward in USDC, for example 0.05" : writing ? "Title on the first line, details below (Shift+Enter for a new line)" : "https://github.com/owner/name"}
+            rows={stage === "text" ? 4 : 1}
+            placeholder={stage === "amount" ? "Reward in USDC, for example 0.05" : stage === "text" ? "Title on the first line, details below (Shift+Enter for a new line)" : "https://github.com/owner/name"}
             className="w-full resize-none rounded-md border border-line bg-white px-3 py-2 placeholder:text-faint disabled:bg-hover"
           />
+          {messages.length > 1 && (
+            <button type="button" onClick={() => void act("reset", "/studio/chat/reset", {})} className="mt-1.5 text-xs text-faint hover:text-ink">
+              Clear the conversation (tasks stay on the board)
+            </button>
+          )}
         </form>
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-3 border-b border-line px-12 py-2.5">
-          {mode && (
-            <span className={`rounded px-2 py-0.5 text-xs ${mode.live ? "bg-tag-green" : "bg-tag-yellow"}`}>
-              {mode.live ? "Live: posting to GitHub, paying on Arc testnet" : "Local demo: GitHub is a stand-in, nothing is posted"}
-            </span>
-          )}
+          {state && <span className={`rounded px-2 py-0.5 text-xs ${state.live ? "bg-tag-green" : "bg-tag-yellow"}`}>{state.live ? "Live: posting to GitHub, paying on Arc testnet" : "Local demo: GitHub is a stand-in, nothing is posted"}</span>}
           <div role="tablist" aria-label="View" className="ml-auto flex rounded-md bg-hover p-0.5 text-xs">
             {(["board", "office"] as const).map((v) => (
               <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded px-3 py-1 font-medium ${view === v ? "bg-white shadow-sm" : "text-muted hover:text-ink"}`}>
@@ -252,6 +245,14 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
             ))}
           </div>
         </div>
+        {problem && (
+          <p role="alert" className="flex items-center gap-3 bg-tag-red px-12 py-2 text-[13px]">
+            <span className="min-w-0 flex-1">{problem}</span>
+            <button onClick={() => setProblem(null)} className="underline">
+              Dismiss
+            </button>
+          </p>
+        )}
 
         {view === "office" ? (
           <div className="relative min-h-0 flex-1">
@@ -259,7 +260,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-auto">
-            <Board tasks={tasks} bounties={bounties} info={info} error={error} open={open} setOpen={setOpen} acting={acting} act={act} live={mode?.live ?? false} />
+            <Board tasks={tasks} bounties={bounties} info={info} error={error} open={open} setOpen={setOpen} acting={acting} act={act} live={state?.live ?? false} contributors={state?.contributors ?? []} now={now} />
           </div>
         )}
       </main>
@@ -267,7 +268,9 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
   );
 }
 
-function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info; error: string | null; open: string | null; setOpen: (k: string | null) => void; acting: string | null; act: (label: string, path: string, body: object) => Promise<void> }) {
+type Shared = { info: Info; acting: string | null; act: (label: string, path: string, body: object) => Promise<void>; live: boolean; contributors: State["contributors"]; now: number };
+
+function Board(p: Shared & { tasks: Task[]; bounties: Bounty[]; error: string | null; open: string | null; setOpen: (k: string | null) => void }) {
   const network = p.info.network === "eip155:5042002" ? "Arc testnet" : p.info.network === "eip155:31337" ? "Local chain" : (p.info.network ?? "…");
   const sum = (states: Task["state"][]) => p.tasks.filter((t) => states.includes(t.state)).reduce((n, t) => n + Number(t.reward ?? 0), 0);
   const usdc = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -287,7 +290,7 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
       <h2 className="text-[32px] font-bold leading-tight tracking-[-0.01em]">Tasks</h2>
       <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-2">
         <Stat label="Tasks" value={String(p.tasks.length)} />
-        <Stat label="In escrow" value={`${usdc(sum(["proposing", "proposed", "working", "review"]))} USDC`} />
+        <Stat label="In escrow" value={`${usdc(sum(["proposing", "proposed", "working", "review", "failed"]))} USDC`} />
         <Stat label="Paid out" value={`${usdc(sum(["paid"]))} USDC`} />
         <Stat label="Network" value={network} />
       </dl>
@@ -303,7 +306,7 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
             <th className="w-16 py-1.5 font-normal">Issue</th>
             <th className="py-1.5 font-normal">Task</th>
             <th className="w-28 py-1.5 text-right font-normal">Reward</th>
-            <th className="w-44 py-1.5 pl-4 font-normal">Status</th>
+            <th className="w-48 py-1.5 pl-4 font-normal">Status</th>
             <th className="w-24 py-1.5 font-normal">Assignee</th>
           </tr>
         </thead>
@@ -311,7 +314,7 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
           {p.tasks.map((t) => {
             const k = id(t);
             const s = STATES[t.state];
-            const b = p.bounties.find((x) => x.repo === t.repo && x.issue === t.issue);
+            const waiting = (t.state === "proposing" || t.state === "working") && t.since ? ` · ${clock(p.now - t.since)}` : "";
             return (
               <Fragment key={k}>
                 <tr className="border-b border-line hover:bg-hover">
@@ -324,9 +327,10 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
                   </td>
                   <td className="py-2 text-right tabular-nums">{t.reward ? `${t.reward} USDC` : ""}</td>
                   <td className="py-2 pl-4">
-                    <span className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 text-xs font-medium ${TAG[s.tone]}`}>
-                      <span className={`h-2 w-2 rounded-full ${DOT[s.tone]}`} />
+                    <span className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 text-xs font-medium tabular-nums transition-colors duration-500 ${TAG[s.tone]}`}>
+                      <span className={`h-2 w-2 rounded-full ${DOT[s.tone]} ${waiting ? "animate-pulse" : ""}`} />
                       {s.label}
+                      {waiting}
                     </span>
                   </td>
                   <td className="py-2 text-muted">{t.assignee ?? ""}</td>
@@ -335,7 +339,7 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
                   <tr className="border-b border-line bg-col-gray">
                     <td />
                     <td colSpan={4} className="py-4 pr-6">
-                      <Detail task={t} bounty={b} info={p.info} acting={p.acting} act={p.act} live={p.live} />
+                      <Detail task={t} bounty={p.bounties.find((x) => x.repo === t.repo && x.issue === t.issue)} {...p} />
                     </td>
                   </tr>
                 )}
@@ -348,120 +352,174 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
   );
 }
 
-function Detail({ task: t, bounty: b, info, acting, act, live }: { live: boolean; task: Task; bounty?: Bounty; info: Info; acting: string | null; act: (label: string, path: string, body: object) => Promise<void> }) {
+function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now }: Shared & { task: Task; bounty?: Bounty }) {
   const ref = { repo: t.repo, issue: t.issue };
+  const waitingOn = t.state === "proposing" ? (t.busy ?? []) : [];
   return (
-    <div className="space-y-4 text-[13px]">
-      <p className="text-muted">
-        <a href={t.url} target="_blank" rel="noreferrer" className="underline">
-          Open the issue on GitHub
-        </a>
-        {b?.fundTx && (
-          <>
-            {" · "}
-            <Tx info={info} hash={b.fundTx} label="escrow transaction" />
-          </>
-        )}
-        {b?.payoutTx && (
-          <>
-            {" · "}
-            <Tx info={info} hash={b.payoutTx} label="payout transaction" />
-          </>
-        )}
-      </p>
-
-      {t.state === "proposing" && t.proposals.length === 0 && <p className="text-muted">Contributors are reading the issue. Proposals will show up here.</p>}
-
-      {t.proposals.length > 0 && (
-        <section aria-label="Proposals">
-          <h4 className="mb-2 text-xs font-medium text-muted">Proposals</h4>
-          <div className="grid gap-2 xl:grid-cols-3">
-            {t.proposals.map((pr) => {
-              const chosen = t.assignee === pr.by;
-              return (
-                <article key={pr.by} className={`card flex flex-col px-3 py-2.5 ${chosen ? "outline outline-2 outline-[#2383e2]" : ""} ${t.assignee && !chosen ? "opacity-60" : ""}`}>
-                  <header className="flex items-baseline gap-2">
-                    <b>{pr.by}</b>
-                    <span className="text-xs text-muted">{pr.style}</span>
-                    {pr.url && (
-                      <a href={pr.url} target="_blank" rel="noreferrer" className="ml-auto text-xs text-muted underline">
-                        comment
-                      </a>
+    <div className="grid gap-6 text-[13px] xl:grid-cols-[1fr_220px]">
+      <div className="min-w-0 space-y-4">
+        {(t.proposals.length > 0 || waitingOn.length > 0) && (
+          <section aria-label="Proposals">
+            <h4 className="mb-2 text-xs font-medium text-muted">Proposals</h4>
+            <div className="grid gap-2 lg:grid-cols-3">
+              {t.proposals.map((pr) => {
+                const chosen = t.assignee === pr.by;
+                return (
+                  <article key={pr.by} className={`card arrive flex flex-col px-3 py-2.5 ${chosen ? "outline outline-2 outline-[#2383e2]" : ""} ${t.assignee && !chosen ? "opacity-60" : ""}`}>
+                    <header className="flex items-baseline gap-2">
+                      <b>{pr.by}</b>
+                      <span className="text-xs text-muted">{pr.style}</span>
+                      {pr.url && (
+                        <a href={pr.url} target="_blank" rel="noreferrer" className="ml-auto text-xs text-muted underline">
+                          comment
+                        </a>
+                      )}
+                    </header>
+                    <div className="mt-1.5 flex-1 leading-snug">
+                      <Markdown text={pr.text} />
+                    </div>
+                    {!t.assignee && t.state !== "failed" && (
+                      <button onClick={() => void act(`assign-${pr.by}`, "/studio/assign", { ...ref, contributor: pr.by })} disabled={acting !== null} className="mt-2.5 self-start rounded-md bg-[#2383e2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1b6fc4] disabled:opacity-60">
+                        {acting === `assign-${pr.by}` ? "Assigning…" : `Assign to ${pr.by}`}
+                      </button>
                     )}
+                    {chosen && <p className="mt-2 text-xs font-medium text-[#2383e2]">Assigned</p>}
+                  </article>
+                );
+              })}
+              {waitingOn.map((name) => (
+                <article key={name} className="rounded-md border border-dashed border-line px-3 py-2.5">
+                  <header className="flex items-baseline gap-2">
+                    <b>{name}</b>
+                    <span className="text-xs text-muted">{contributors.find((c) => c.name === name)?.style}</span>
                   </header>
-                  <div className="mt-1.5 flex-1 leading-snug">
-                    <Markdown text={pr.text} />
+                  <div className="mt-2">
+                    <Dots label={live ? "Reading the repository" : "Writing a proposal"} />
                   </div>
-                  {!t.assignee && t.state !== "failed" && (
-                    <button onClick={() => void act(`assign-${pr.by}`, "/studio/assign", { ...ref, contributor: pr.by })} disabled={acting !== null} className="mt-2.5 self-start rounded-md bg-[#2383e2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1b6fc4] disabled:opacity-60">
-                      {acting === `assign-${pr.by}` ? "Assigning…" : `Assign to ${pr.by}`}
-                    </button>
-                  )}
-                  {chosen && <p className="mt-2 text-xs font-medium text-[#2383e2]">Assigned</p>}
                 </article>
-              );
-            })}
+              ))}
+            </div>
+          </section>
+        )}
+
+        {t.state === "working" && (
+          <div className="rounded-md border border-dashed border-line px-3 py-2.5">
+            <Dots label={`${t.assignee} is making the change${t.since ? ` · ${clock(now - t.since)}` : ""}`} />
           </div>
-        </section>
-      )}
+        )}
 
-      {t.state === "working" && <p className="text-muted">{t.assignee} is working on it. The pull request will appear here.</p>}
-
-      {t.pull && (
-        <section aria-label="Pull request" className="card px-3 py-2.5">
-          <header className="flex items-center gap-3">
-            <b>Pull request #{t.pull.number}</b>
-            <span className="text-xs text-muted">by {t.assignee}</span>
-            {live && (
-              <a href={t.pull.url} target="_blank" rel="noreferrer" className="text-xs text-muted underline">
-                review on GitHub
-              </a>
+        {t.pull && (
+          <section aria-label="Pull request" className="card arrive px-3 py-2.5">
+            <header className="flex flex-wrap items-center gap-3">
+              <b>Pull request #{t.pull.number}</b>
+              <span className="text-xs text-muted">by {t.assignee}</span>
+              {live && (
+                <a href={t.pull.url} target="_blank" rel="noreferrer" className="text-xs text-muted underline">
+                  review on GitHub
+                </a>
+              )}
+              {t.state === "review" && (
+                <button onClick={() => void act("merge", "/studio/merge", ref)} disabled={acting !== null} className="ml-auto rounded-md bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b6fc4] disabled:opacity-60">
+                  {acting === "merge" ? "Merging and releasing the reward…" : `Merge and pay ${t.reward} USDC`}
+                </button>
+              )}
+              {t.state === "paid" && <span className="ml-auto text-xs font-medium text-dot-green">Merged. {t.reward} USDC released from escrow.</span>}
+            </header>
+            {t.pull.summary && (
+              <div className="mt-1.5 leading-snug text-muted">
+                <Markdown text={t.pull.summary} />
+              </div>
             )}
-            {t.state === "review" && (
-              <button onClick={() => void act("merge", "/studio/merge", ref)} disabled={acting !== null} className="ml-auto rounded-md bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b6fc4] disabled:opacity-60">
-                {acting === "merge" ? "Merging…" : `Merge and pay ${t.reward} USDC`}
-              </button>
-            )}
-            {t.state === "paid" && <span className="ml-auto text-xs font-medium text-dot-green">Merged. {t.reward} USDC released from escrow.</span>}
-          </header>
-          {t.pull.summary && <p className="mt-1.5 leading-snug text-muted">{t.pull.summary}</p>}
-        </section>
-      )}
+          </section>
+        )}
 
-      {t.state === "failed" && (
-        <div className="flex items-start gap-3">
-          <p className="min-w-0 flex-1 text-dot-red">{t.error}</p>
-          <button onClick={() => void act("retry", "/studio/retry", ref)} disabled={acting !== null} className="shrink-0 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-60">
-            {acting === "retry" ? "Retrying…" : "Try again"}
-          </button>
-        </div>
-      )}
+        {t.state === "failed" && (
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 flex-1 text-dot-red">{t.error}</p>
+            <button onClick={() => void act("retry", "/studio/retry", ref)} disabled={acting !== null} className="shrink-0 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-60">
+              {acting === "retry" ? "Retrying…" : "Try again"}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <aside aria-label="Timeline">
+        <h4 className="mb-2 text-xs font-medium text-muted">Timeline</h4>
+        <ol className="space-y-2 border-l border-line pl-3">
+          {t.history.map((h, i) => (
+            <li key={i} className="relative">
+              <span className={`absolute -left-[17px] top-1.5 h-2 w-2 rounded-full ${h.kind === "paid" ? "bg-dot-green" : h.kind === "stopped" ? "bg-dot-red" : "bg-dot-gray"}`} />
+              <p className="leading-snug">
+                {h.url ? (
+                  <a href={h.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">
+                    {h.text}
+                  </a>
+                ) : (
+                  h.text
+                )}
+              </p>
+              <p className="text-xs text-faint">{new Date(h.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-xs text-muted">
+          <a href={t.url} target="_blank" rel="noreferrer" className="underline">
+            Open the issue
+          </a>
+          {b?.fundTx && !live && <span> · escrow tx {b.fundTx.slice(0, 10)}…</span>}
+          {b?.payoutTx && !live && <span> · payout tx {b.payoutTx.slice(0, 10)}…</span>}
+          {b?.fundTx && live && txUrl(info, b.fundTx) === undefined && <span> · {b.fundTx.slice(0, 10)}…</span>}
+        </p>
+      </aside>
     </div>
   );
 }
 
-function Tx({ info, hash, label }: { info: Info; hash: string; label: string }) {
-  const url = info.explorerUrl?.startsWith("https://") ? txUrl(info, hash) : undefined;
-  return url ? (
-    <a href={url} target="_blank" rel="noreferrer" className="underline">
+function Dots({ label }: { label: string }) {
+  return (
+    <p className="flex items-center gap-2 px-1 text-xs text-muted">
+      <span className="flex gap-0.5" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-dot-gray" style={{ animationDelay: `${i * 150}ms` }} />
+        ))}
+      </span>
       {label}
-    </a>
-  ) : (
-    <span>
-      {label} <span className="font-mono text-xs">{hash.slice(0, 12)}…</span>
-    </span>
+    </p>
   );
 }
 
-/** Enough Markdown for a short proposal: paragraphs and bold. Everything else is shown as written. */
+/** Enough Markdown for chat lines and short proposals: paragraphs, bold, inline code and fenced code. */
 function Markdown({ text }: { text: string }) {
+  const inline = (s: string): ReactNode[] =>
+    s.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, j) =>
+      part.startsWith("**") && part.endsWith("**") ? (
+        <b key={j}>{part.slice(2, -2)}</b>
+      ) : part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+        <code key={j} className="rounded bg-hover px-1 py-px font-mono text-[12px]">
+          {part.slice(1, -1)}
+        </code>
+      ) : (
+        <span key={j}>{part}</span>
+      ),
+    );
   return (
     <>
-      {text.split(/\n+/).map((line, i) => (
-        <p key={i} className={i ? "mt-1" : ""}>
-          {line.split(/(\*\*[^*]+\*\*)/).map((part, j) => (part.startsWith("**") && part.endsWith("**") ? <b key={j}>{part.slice(2, -2)}</b> : <span key={j}>{part}</span>))}
-        </p>
-      ))}
+      {text.split(/```[\w-]*\n?/).map((block, i) =>
+        i % 2 === 1 ? (
+          <pre key={i} className="my-1.5 overflow-x-auto rounded bg-hover px-2 py-1.5 font-mono text-[12px] leading-snug">
+            {block.trim()}
+          </pre>
+        ) : (
+          block
+            .split(/\n+/)
+            .filter((line) => line.trim())
+            .map((line, j) => (
+              <p key={`${i}-${j}`} className={i + j ? "mt-1" : ""}>
+                {inline(line)}
+              </p>
+            ))
+        ),
+      )}
     </>
   );
 }
