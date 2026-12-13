@@ -52,3 +52,6 @@ export function verify(root: Uint8Array, message: Uint8Array | string, sig: Tree
   }
   return index === 0 && equal(node, root);
 }
+
+/** How many signatures the tree has left. */
+export const remaining = (tree: Tree) => tree.nodes[0]!.length - tree.nextIndex;
