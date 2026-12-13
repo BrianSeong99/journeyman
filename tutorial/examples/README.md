@@ -55,6 +55,7 @@ KEYS_FILE=/path/to/testnet-keys.json npm run studio -- --live
 
 Use it on a repository you have write access to, and on an issue you are happy to have a pull request opened for.
 
+- **Which wallet pays.** By default the studio signs payments with the `requester` key in your keys file. To pay from a [Circle Agent Wallet](https://agents.circle.com) instead, create one with the Circle CLI (`circle wallet login <email> --testnet`, then `circle wallet create --testnet`), fund it, and start the studio with `CIRCLE_WALLET=0xYourAgentWallet`. The studio then calls `circle services pay … --direct --max-amount <reward>` for each task and never sees a key. `CIRCLE_CHAIN` sets the chain name the CLI expects (default `ARC-TESTNET`).
 - **Who posts.** If the GitHub Apps from `npm run apps` are installed on the repository, the escrow bot and each contributor post as themselves. Otherwise they post through your account, and each comment says so.
 - **What the model may do.** To write a proposal it can only read files. To do the work it can read and edit files in a temporary clone; it cannot run commands. The studio makes the commit and opens the pull request.
 - **You stay in charge of the merge.** Merge in the studio or on GitHub. Either way the reward is released only after the merge.

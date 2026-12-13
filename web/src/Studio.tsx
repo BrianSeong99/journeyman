@@ -2,6 +2,8 @@ import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode }
 import { DOT, TAG, type Tone } from "./App";
 import { txUrl, type Bounty, type Info, type LedgerEvent } from "./api";
 import { Office } from "./Office";
+import { bodyColor } from "./office/layout";
+import { lookFor, robot } from "./office/sprites";
 
 interface Proposal {
   by: string;
@@ -21,11 +23,12 @@ interface Task {
   title: string;
   body: string;
   url: string;
-  state: "new" | "funded" | "proposing" | "proposed" | "working" | "review" | "paid" | "failed";
+  state: "new" | "funded" | "proposing" | "proposed" | "working" | "review" | "merging" | "paid" | "failed";
+  step?: string;
   reward?: string;
   proposals: Proposal[];
   assignee?: string;
-  pull?: { number: number; url: string; summary?: string };
+  pull?: { number: number; url: string; summary?: string; files?: { path: string; additions: number; deletions: number; patch?: string }[] };
   error?: string;
   busy?: string[];
   since?: number;
@@ -43,7 +46,7 @@ interface Message {
 interface State {
   live: boolean;
   contributors: { name: string; style: string }[];
-  wallet: { address: string; usdc: string; escrow: string; faucet: string | null; explorer: string | null };
+  wallet: { address: string; label: string; usdc: string; escrow: string; faucet: string | null; explorer: string | null };
   chat: { messages: Message[]; stage: "link" | "text" | "amount" };
   tasks: Task[];
 }
@@ -68,6 +71,7 @@ const STATES: Record<Task["state"], { label: string; tone: Tone }> = {
   proposed: { label: "Pick a proposal", tone: "blue" },
   working: { label: "In progress", tone: "blue" },
   review: { label: "Ready to merge", tone: "blue" },
+  merging: { label: "Merging and paying", tone: "blue" },
   paid: { label: "Paid", tone: "green" },
   failed: { label: "Stopped", tone: "red" },
 };
@@ -150,7 +154,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
 
   return (
     <div className="flex h-full">
-      <aside aria-label="Chat" className="flex w-[400px] shrink-0 flex-col border-r border-line bg-col-gray">
+      <aside aria-label="Chat" className="flex w-[clamp(300px,34vw,400px)] shrink-0 flex-col border-r border-line bg-col-gray">
         <header className="border-b border-line px-5 py-4">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
@@ -166,6 +170,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
           </div>
           {state && showWallet && (
             <div className="card mt-3 space-y-1.5 px-3 py-2.5 text-xs">
+              <p className="font-medium">{state.wallet.label}</p>
               <p className="text-muted">This wallet pays for the tasks you fund. It signs each x402 payment; it never sends a transaction itself, so it needs USDC but no gas.</p>
               <p className="break-all font-mono">{state.wallet.address}</p>
               <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -198,13 +203,17 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
             </div>
           ))}
           {busy && <Dots label="Working" />}
-          {stage === "amount" && !busy && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {["0.01", "0.05", "0.10"].map((a) => (
-                <button key={a} onClick={() => void send(a)} className="rounded-full border border-line bg-white px-3 py-1 text-xs hover:bg-hover">
-                  {a} USDC
-                </button>
-              ))}
+          {stage !== "link" && !busy && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {stage === "amount" &&
+                ["0.01", "0.05", "0.10"].map((a) => (
+                  <button key={a} onClick={() => void send(a)} className="rounded-full border border-line bg-white px-3 py-1 text-xs hover:bg-hover">
+                    {a} USDC
+                  </button>
+                ))}
+              <button onClick={() => void act("cancel", "/studio/chat/cancel", {})} className="px-2 py-1 text-xs text-muted hover:text-ink">
+                Cancel
+              </button>
             </div>
           )}
           <div ref={end} />
@@ -235,9 +244,12 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-line px-12 py-2.5">
-          {state && <span className={`rounded px-2 py-0.5 text-xs ${state.live ? "bg-tag-green" : "bg-tag-yellow"}`}>{state.live ? "Live: posting to GitHub, paying on Arc testnet" : "Local demo: GitHub is a stand-in, nothing is posted"}</span>}
-          <div role="tablist" aria-label="View" className="ml-auto flex rounded-md bg-hover p-0.5 text-xs">
+        <div className="flex items-center gap-3 border-b border-line px-6 py-2.5 lg:px-12">
+          {state && <span className={`min-w-0 truncate rounded px-2 py-0.5 text-xs ${state.live ? "bg-tag-green" : "bg-tag-yellow"}`}>{state.live ? "Live: posting to GitHub, paying on Arc testnet" : "Local demo: GitHub is a stand-in, nothing is posted"}</span>}
+          <a href="/api/tasks" target="_blank" rel="noreferrer" className="ml-auto shrink-0 text-xs text-muted underline" title="The feed agents poll to find funded tasks">
+            Open feed
+          </a>
+          <div role="tablist" aria-label="View" className="flex shrink-0 rounded-md bg-hover p-0.5 text-xs">
             {(["board", "office"] as const).map((v) => (
               <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded px-3 py-1 font-medium ${view === v ? "bg-white shadow-sm" : "text-muted hover:text-ink"}`}>
                 {v === "board" ? "Board" : "Office"}
@@ -246,7 +258,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
           </div>
         </div>
         {problem && (
-          <p role="alert" className="flex items-center gap-3 bg-tag-red px-12 py-2 text-[13px]">
+          <p role="alert" className="flex items-center gap-3 bg-tag-red px-6 py-2 text-[13px] lg:px-12">
             <span className="min-w-0 flex-1">{problem}</span>
             <button onClick={() => setProblem(null)} className="underline">
               Dismiss
@@ -286,11 +298,11 @@ function Board(p: Shared & { tasks: Task[]; bounties: Bounty[]; error: string | 
     );
 
   return (
-    <div className="px-12 pb-10 pt-8">
+    <div className="px-6 pb-10 pt-8 lg:px-12">
       <h2 className="text-[32px] font-bold leading-tight tracking-[-0.01em]">Tasks</h2>
       <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-2">
         <Stat label="Tasks" value={String(p.tasks.length)} />
-        <Stat label="In escrow" value={`${usdc(sum(["proposing", "proposed", "working", "review", "failed"]))} USDC`} />
+        <Stat label="In escrow" value={`${usdc(sum(["proposing", "proposed", "working", "review", "merging", "failed"]))} USDC`} />
         <Stat label="Paid out" value={`${usdc(sum(["paid"]))} USDC`} />
         <Stat label="Network" value={network} />
       </dl>
@@ -305,8 +317,8 @@ function Board(p: Shared & { tasks: Task[]; bounties: Bounty[]; error: string | 
           <tr className="border-b border-line text-xs text-muted">
             <th className="w-16 py-1.5 font-normal">Issue</th>
             <th className="py-1.5 font-normal">Task</th>
-            <th className="w-28 py-1.5 text-right font-normal">Reward</th>
-            <th className="w-48 py-1.5 pl-4 font-normal">Status</th>
+            <th className="w-24 py-1.5 text-right font-normal">Reward</th>
+            <th className="w-44 py-1.5 pl-4 font-normal">Status</th>
             <th className="w-24 py-1.5 font-normal">Assignee</th>
           </tr>
         </thead>
@@ -323,7 +335,7 @@ function Board(p: Shared & { tasks: Task[]; bounties: Bounty[]; error: string | 
                     <button onClick={() => p.setOpen(p.open === k ? null : k)} aria-expanded={p.open === k} className="text-left hover:underline">
                       {t.title}
                     </button>
-                    <span className="ml-2 text-xs font-normal text-faint">{t.repo}</span>
+                    <span className="ml-2 hidden text-xs font-normal text-faint lg:inline">{t.repo}</span>
                   </td>
                   <td className="py-2 text-right tabular-nums">{t.reward ? `${t.reward} USDC` : ""}</td>
                   <td className="py-2 pl-4">
@@ -333,7 +345,14 @@ function Board(p: Shared & { tasks: Task[]; bounties: Bounty[]; error: string | 
                       {waiting}
                     </span>
                   </td>
-                  <td className="py-2 text-muted">{t.assignee ?? ""}</td>
+                  <td className="py-2 text-muted">
+                    {t.assignee && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Avatar name={t.assignee} size={18} />
+                        {t.assignee}
+                      </span>
+                    )}
+                  </td>
                 </tr>
                 {p.open === k && (
                   <tr className="border-b border-line bg-col-gray">
@@ -356,7 +375,7 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
   const ref = { repo: t.repo, issue: t.issue };
   const waitingOn = t.state === "proposing" ? (t.busy ?? []) : [];
   return (
-    <div className="grid gap-6 text-[13px] xl:grid-cols-[1fr_220px]">
+    <div className="grid gap-6 text-[13px] 2xl:grid-cols-[1fr_220px]">
       <div className="min-w-0 space-y-4">
         {(t.proposals.length > 0 || waitingOn.length > 0) && (
           <section aria-label="Proposals">
@@ -366,7 +385,8 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
                 const chosen = t.assignee === pr.by;
                 return (
                   <article key={pr.by} className={`card arrive flex flex-col px-3 py-2.5 ${chosen ? "outline outline-2 outline-[#2383e2]" : ""} ${t.assignee && !chosen ? "opacity-60" : ""}`}>
-                    <header className="flex items-baseline gap-2">
+                    <header className="flex items-center gap-2">
+                      <Avatar name={pr.by} />
                       <b>{pr.by}</b>
                       <span className="text-xs text-muted">{pr.style}</span>
                       {pr.url && (
@@ -389,7 +409,8 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
               })}
               {waitingOn.map((name) => (
                 <article key={name} className="rounded-md border border-dashed border-line px-3 py-2.5">
-                  <header className="flex items-baseline gap-2">
+                  <header className="flex items-center gap-2">
+                    <Avatar name={name} />
                     <b>{name}</b>
                     <span className="text-xs text-muted">{contributors.find((c) => c.name === name)?.style}</span>
                   </header>
@@ -411,6 +432,7 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
         {t.pull && (
           <section aria-label="Pull request" className="card arrive px-3 py-2.5">
             <header className="flex flex-wrap items-center gap-3">
+              {t.assignee && <Avatar name={t.assignee} />}
               <b>Pull request #{t.pull.number}</b>
               <span className="text-xs text-muted">by {t.assignee}</span>
               {live && (
@@ -423,6 +445,11 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
                   {acting === "merge" ? "Merging and releasing the reward…" : `Merge and pay ${t.reward} USDC`}
                 </button>
               )}
+              {t.state === "merging" && (
+                <span className="ml-auto">
+                  <Dots label={t.step ?? "Merging"} />
+                </span>
+              )}
               {t.state === "paid" && <span className="ml-auto text-xs font-medium text-dot-green">Merged. {t.reward} USDC released from escrow.</span>}
             </header>
             {t.pull.summary && (
@@ -430,6 +457,7 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
                 <Markdown text={t.pull.summary} />
               </div>
             )}
+            {t.pull.files && t.pull.files.length > 0 && <Diff files={t.pull.files} />}
           </section>
         )}
 
@@ -471,6 +499,50 @@ function Detail({ task: t, bounty: b, info, acting, act, live, contributors, now
           {b?.fundTx && live && txUrl(info, b.fundTx) === undefined && <span> · {b.fundTx.slice(0, 10)}…</span>}
         </p>
       </aside>
+    </div>
+  );
+}
+
+/** A contributor's face: the same pixel robot that walks around the office. */
+const faces = new Map<string, string>();
+function Avatar({ name, size = 22 }: { name: string; size?: number }) {
+  let src = faces.get(name);
+  if (!src) {
+    src = robot(lookFor(name, bodyColor(name)), "stand").canvas.toDataURL();
+    faces.set(name, src);
+  }
+  return <img src={src} alt="" width={size} height={size} className="shrink-0 rounded bg-hover object-contain p-px" style={{ imageRendering: "pixelated", width: size, height: size }} />;
+}
+
+/** The pull request's changes, so the review happens where the merge button is. */
+function Diff({ files }: { files: NonNullable<NonNullable<Task["pull"]>["files"]> }) {
+  const [shut, setShut] = useState<Record<string, boolean>>({});
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-xs font-medium text-muted">
+        {files.length} file{files.length === 1 ? "" : "s"} changed
+      </p>
+      {files.map((f) => (
+        <div key={f.path} className="overflow-hidden rounded-md border border-line bg-white">
+          <button onClick={() => setShut((s) => ({ ...s, [f.path]: !s[f.path] }))} aria-expanded={!shut[f.path]} className="flex w-full items-center gap-2 bg-col-gray px-2.5 py-1.5 text-left font-mono text-xs hover:bg-hover">
+            <span className="min-w-0 flex-1 truncate">{f.path}</span>
+            <span className="text-dot-green">+{f.additions}</span>
+            <span className="text-dot-red">−{f.deletions}</span>
+          </button>
+          {!shut[f.path] &&
+            (f.patch ? (
+              <pre className="max-h-80 overflow-auto font-mono text-[12px] leading-[1.45]">
+                {f.patch.split("\n").map((line, i) => (
+                  <div key={i} className={`whitespace-pre px-2.5 ${line.startsWith("@@") ? "bg-col-blue text-muted" : line.startsWith("+") ? "bg-col-green" : line.startsWith("-") ? "bg-col-red" : ""}`}>
+                    {line || " "}
+                  </div>
+                ))}
+              </pre>
+            ) : (
+              <p className="px-2.5 py-2 text-xs text-muted">No text diff for this file. Open the pull request to see it.</p>
+            ))}
+        </div>
+      ))}
     </div>
   );
 }

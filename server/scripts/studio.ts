@@ -15,7 +15,7 @@
  * GitHub Apps from `npm run apps` are installed on the repository, the bot and the
  * contributors post as themselves; otherwise they post through your account.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -62,16 +62,32 @@ interface Task {
   title: string;
   body: string;
   url: string;
-  state: "new" | "funded" | "proposing" | "proposed" | "working" | "review" | "paid" | "failed";
+  state: "new" | "funded" | "proposing" | "proposed" | "working" | "review" | "merging" | "paid" | "failed";
+  /** What is happening right now, while merging and paying. */
+  step?: string;
   reward?: string;
   proposals: Proposal[];
   assignee?: string;
-  pull?: { number: number; url: string; summary?: string };
+  pull?: { number: number; url: string; summary?: string; files?: ChangedFile[] };
   error?: string;
   /** Contributors still writing a proposal, and when the current wait began. */
   busy?: string[];
   since?: number;
   history: Step[];
+}
+interface ChangedFile {
+  path: string;
+  additions: number;
+  deletions: number;
+  /** Unified diff hunks, as GitHub returns them. Missing for binary or very large files. */
+  patch?: string;
+}
+/** Whatever pays for a task: a key held by the studio, or a Circle Agent Wallet driven through the Circle CLI. */
+interface Payer {
+  address: string;
+  label: string;
+  /** Makes the paid call and returns the server's JSON answer. */
+  pay(url: string, body: string, maxUsdc: string): Promise<{ ok: boolean; data: { fundTx?: string; error?: string } }>;
 }
 interface Step {
   at: number;
@@ -84,7 +100,7 @@ interface Step {
 interface Driver {
   app: Hono;
   store: Store;
-  sponsor: PrivateKeyAccount;
+  payer: Payer;
   banner: string[];
   /** Where a transaction can be looked up, when there is a public explorer. */
   explorer?: string;
@@ -102,11 +118,49 @@ interface Driver {
   assign(task: Task, p: Persona): Promise<void>;
   /** The contributor does the work and opens a pull request. */
   work(task: Task, p: Persona): Promise<NonNullable<Task["pull"]>>;
-  merge(task: Task): Promise<void>;
+  merge(task: Task, step: (what: string) => void): Promise<void>;
   /** True once the pull request has been merged outside the studio. */
   mergedElsewhere?(task: Task): Promise<boolean>;
   stop(): void;
 }
+
+/** Pays from a key the studio holds: ask, read the 402, sign, retry. */
+const keyPayer = (account: PrivateKeyAccount, label: string): Payer => ({
+  address: account.address,
+  label,
+  async pay(url, body, maxUsdc) {
+    const res = await payFetch(url, { method: "POST", headers: json, body }, account, { maxAmount: toBaseUnits(maxUsdc) });
+    return { ok: res.ok, data: (await res.json()) as { fundTx?: string; error?: string } };
+  },
+});
+/**
+ * Pays from a Circle Agent Wallet. The studio never sees a key: the Circle CLI signs the
+ * standard x402 (exact, EIP-3009) offer from the wallet, within --max-amount.
+ */
+const circlePayer = (address: string, chain: string): Payer => ({
+  address,
+  label: `Circle Agent Wallet on ${chain}`,
+  pay: (url, body, maxUsdc) =>
+    new Promise((resolve) => {
+      const args = ["services", "pay", url, "-X", "POST", "-d", body, "-H", "Content-Type: application/json", "--address", address, "--chain", chain, "--direct", "--max-amount", maxUsdc, "--timeout", "90", "-q"];
+      const child = spawn("circle", args, { stdio: ["ignore", "pipe", "pipe"] });
+      let out = "";
+      let err = "";
+      child.stdout.on("data", (d) => (out += d));
+      child.stderr.on("data", (d) => (err += d));
+      child.on("error", (e) => resolve({ ok: false, data: { error: `could not run the Circle CLI: ${e.message}` } }));
+      child.on("close", (code) => {
+        const start = out.indexOf("{");
+        try {
+          const data = JSON.parse(out.slice(start, out.lastIndexOf("}") + 1)) as { fundTx?: string; error?: string | { message?: string } };
+          if (typeof data.error === "object") return resolve({ ok: false, data: { error: data.error?.message ?? "the Circle CLI reported an error" } });
+          resolve({ ok: code === 0 && Boolean(data.fundTx), data: data as { fundTx?: string; error?: string } });
+        } catch {
+          resolve({ ok: false, data: { error: `the Circle CLI exited with ${code}: ${(err.trim() || out.trim() || "no output").slice(0, 300)}` } });
+        }
+      });
+    }),
+});
 
 const driver = LIVE ? await live() : await local();
 
@@ -142,6 +196,8 @@ if (stateFile && existsSync(stateFile)) {
   chat = saved.chat;
   for (const t of saved.tasks) {
     // Anything that was mid-flight when the studio stopped can be picked up with "Try again".
+    if (t.state === "merging") t.state = "review";
+    t.step = undefined;
     if (t.state === "proposing" || t.state === "working") {
       t.error = "The studio was restarted while this was running.";
       t.state = "failed";
@@ -196,7 +252,7 @@ const route = (path: string, fn: (body: Record<string, unknown>) => Promise<unkn
   });
 
 // Balances are read from the chain at most every few seconds, however often the page asks.
-let wallet = { address: driver.sponsor.address as string, usdc: "…", escrow: "…", at: 0 };
+let wallet = { address: driver.payer.address, usdc: "…", escrow: "…", at: 0 };
 const readWallet = async () => {
   if (Date.now() - wallet.at < 5000) return wallet;
   wallet.at = Date.now();
@@ -209,7 +265,7 @@ driver.app.get("/studio/state", async (c) => {
   return c.json({
     live: LIVE,
     contributors: PERSONAS.map(({ name, style }) => ({ name, style })),
-    wallet: { address: w.address, usdc: w.usdc, escrow: w.escrow, faucet: LIVE ? "https://faucet.circle.com" : null, explorer: driver.explorer ? `${driver.explorer}/address/${w.address}` : null },
+    wallet: { address: w.address, label: driver.payer.label, usdc: w.usdc, escrow: w.escrow, faucet: LIVE ? "https://faucet.circle.com" : null, explorer: driver.explorer ? `${driver.explorer}/address/${w.address}` : null },
     chat: { messages: chat.messages, stage: chat.stage },
     tasks: [...tasks.values()],
   });
@@ -232,6 +288,16 @@ route("/studio/chat", async ({ text: raw }) => {
     tell("bot", (err as Error).message, { tone: "error" });
   }
   save();
+  return { ok: true };
+});
+/** Backs out of the question the chat is asking. An issue already opened stays on the board, unfunded. */
+route("/studio/chat/cancel", async () => {
+  if (chat.stage !== "link") {
+    chat.stage = "link";
+    chat.repo = undefined;
+    chat.task = undefined;
+    tell("bot", "Okay, dropped that. Paste a repository or an issue link whenever you're ready.");
+  }
   return { ok: true };
 });
 route("/studio/chat/reset", async () => {
@@ -295,9 +361,9 @@ async function fund(task: Task, amount: string) {
   const init = { method: "POST", headers: json, body: JSON.stringify({ repo: task.repo, issue: task.issue, amount }) };
   const quote = await fetch(`${BASE}/fund`, init);
   if (quote.status !== 402 || !quote.headers.get(HEADER_REQUIRED)) throw new Error(((await quote.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${quote.status}`);
-  const paid = await payFetch(`${BASE}/fund`, init, driver.sponsor, { maxAmount: toBaseUnits(amount) });
-  const receipt = (await paid.json()) as { fundTx?: string; error?: string };
-  if (!paid.ok) throw new Error(receipt.error ?? `funding failed with ${paid.status}`);
+  const paid = await driver.payer.pay(`${BASE}/fund`, init.body, amount);
+  const receipt = paid.data;
+  if (!paid.ok) throw new Error(receipt.error ?? "funding failed");
   task.reward = amount;
   chat.stage = "link";
   chat.task = undefined;
@@ -397,7 +463,16 @@ const settle = (task: Task) => {
 route("/studio/merge", async (body) => {
   const task = find(body);
   if (task.state !== "review" || !task.pull) throw new Error("There is no pull request to merge yet");
-  await driver.merge(task);
+  task.state = "merging";
+  task.step = "Merging the pull request";
+  try {
+    await driver.merge(task, (what) => (task.step = what));
+  } catch (err) {
+    task.state = "review";
+    task.step = undefined;
+    throw err;
+  }
+  task.step = undefined;
   settle(task);
   return { merged: true };
 });
@@ -433,7 +508,7 @@ async function local(): Promise<Driver> {
   return {
     app: t.app,
     store: t.store,
-    sponsor,
+    payer: keyPayer(sponsor, "A test key on the local chain"),
     banner: ["Mode       local. GitHub is a stand-in: nothing is posted to github.com", "Proposals  scripted. Run with --live to have a model write them", `Sponsor    ${sponsor.address} holds ${fromBaseUnits(await t.balanceOf(sponsor.address))} test USDC on a local chain`],
     /** Reads the real issue when it is public, so the task has its real title. Writes nothing. */
     async readIssue(repo, issue) {
@@ -471,12 +546,15 @@ async function local(): Promise<Driver> {
       const number = ++pulls;
       t.github.addPull(task.repo, { number, author: p.name, title: `Fix #${task.issue}: ${task.title}`, body: `Fixes #${task.issue}\n\nPayout: ${walletOf(p.name)}` });
       await hook("pull_request", task.repo, { action: "opened", pull_request: { number } });
-      return { number, url: `https://github.com/${task.repo}/pull/${number}`, summary: "A scripted pull request. In live mode a model writes the change." };
+      const patch = `@@ -1,3 +1,5 @@\n # ${task.repo.split("/")[1]}\n \n+<!-- ${task.title} -->\n+This line stands in for ${p.name}'s change. In live mode a model edits the repository.\n Existing text stays as it was.`;
+      return { number, url: `https://github.com/${task.repo}/pull/${number}`, summary: "A scripted pull request. In live mode a model writes the change.", files: [{ path: "README.md", additions: 2, deletions: 0, patch }] };
     },
-    async merge(task) {
+    async merge(task, step) {
       const pr = t.github.pulls.get(`${task.repo}#${task.pull!.number}`)!;
+      await sleep(PACE / 2);
       pr.merged = true;
       pr.closed = true;
+      step("Releasing the reward from escrow");
       await hook("pull_request", task.repo, { action: "closed", pull_request: { number: task.pull!.number, merged: true } });
       t.github.issues.get(`${task.repo}#${task.issue}`)!.state = "closed";
       await hook("issues", task.repo, { action: "closed", issue: { number: task.issue, state_reason: "completed" } });
@@ -578,16 +656,18 @@ async function live(): Promise<Driver> {
   };
 
   const balance = (who: Hex) => publicClient.readContract({ address: USDC, abi: usdcAbi, functionName: "balanceOf", args: [who] });
+  // CIRCLE_WALLET switches the paying wallet from the key in the keys file to a Circle Agent Wallet.
+  const payer = process.env.CIRCLE_WALLET ? circlePayer(process.env.CIRCLE_WALLET, process.env.CIRCLE_CHAIN ?? "ARC-TESTNET") : keyPayer(acct.sponsor, "A key in the testnet keys file");
   return {
     app,
     store,
-    sponsor: acct.sponsor,
+    payer,
     explorer: EXPLORER,
     banner: [
       `Mode       LIVE. Comments and pull requests are posted to the repository of the issue you paste, as ${me} or the installed Apps`,
       "Chain      Arc testnet, settled by Circle's x402 facilitator",
       "Model      the Claude Code CLI writes each proposal and the assigned contributor's change",
-      `Sponsor    ${acct.sponsor.address} holds ${fromBaseUnits(await balance(acct.sponsor.address))} USDC; server wallet holds ${fromBaseUnits(await balance(acct.server.address))} for gas`,
+      `Pays from  ${payer.label}: ${payer.address} holds ${fromBaseUnits(await balance(payer.address as Hex))} USDC; server wallet holds ${fromBaseUnits(await balance(acct.server.address))} for gas`,
     ],
     async readIssue(repo, issue) {
       const { data } = await octokit.issues.get({ ...split(repo), issue_number: issue });
@@ -596,7 +676,7 @@ async function live(): Promise<Driver> {
       if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to run it through the studio`);
       return { title: data.title, body: data.body ?? "", url: data.html_url };
     },
-    balances: async () => ({ sponsor: await balance(acct.sponsor.address), escrow: await balance(escrowAddress) }),
+    balances: async () => ({ sponsor: await balance(payer.address as Hex), escrow: await balance(escrowAddress) }),
     async funded(task) {
       const bountyId = bountyIdOf(task.repo, task.issue);
       const onchain = await escrow.read(bountyId);
@@ -646,10 +726,13 @@ async function live(): Promise<Driver> {
         const body = [`Fixes #${task.issue}`, ``, `Payout: ${walletOf(p.name)}`, ``, `## What changed`, ``, summary, ``, `## Submitted by`, ``, `- [ ] A person:`, `- [x] An agent, operated by @${me} (contributor \`${p.name}\`, a model working through the Claude Code CLI)`].join("\n");
         const { data } = await id.octokit.pulls.create({ ...r, title: `Fix #${task.issue}: ${task.title}`, head: branch, base, body });
         await service.onPullChanged(task.repo, data.number);
-        return { number: data.number, url: data.html_url, summary };
+        const changed = await octokit.pulls.listFiles({ ...r, pull_number: data.number, per_page: 50 });
+        const files = changed.data.map((f) => ({ path: f.filename, additions: f.additions, deletions: f.deletions, patch: f.patch }));
+        return { number: data.number, url: data.html_url, summary, files };
       }),
-    async merge(task) {
+    async merge(task, step) {
       await octokit.pulls.merge({ ...split(task.repo), pull_number: task.pull!.number, merge_method: "squash" });
+      step("Merged. Signing the release and paying from escrow");
       await Promise.all([service.onPullMerged(task.repo, task.pull!.number), service.onIssueClosed(task.repo, task.issue, "completed")]);
     },
     async mergedElsewhere(task) {
