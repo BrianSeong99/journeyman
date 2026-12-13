@@ -38,7 +38,7 @@ import { CircleFacilitatorSettler } from "../src/settle/circle.js";
 import { serveBoard } from "../src/static.js";
 import { Store } from "../src/store.js";
 import { HEADER_REQUIRED } from "../src/x402.js";
-import { claude, hasClaude, PERSONAS, proposalPrompt, scriptedProposal, workPrompt, type Persona } from "../studio/agents.js";
+import { claude, hasClaude, PERSONAS, proposalPrompt, scriptedProposal, tidySummary, workPrompt, type Persona } from "../studio/agents.js";
 import { KEYS, setup, startAnvil } from "../test/helpers.js";
 
 const LIVE = process.argv.includes("--live");
@@ -688,12 +688,12 @@ async function live(): Promise<Driver> {
         git(task.repo, "fetch", "-q", "origin", base);
         git(task.repo, "checkout", "-q", "-B", branch, `origin/${base}`);
         const proposal = task.proposals.find((x) => x.by === p.name)!.text;
-        const summary = await claude(workPrompt(p, { ...task, proposal }), { cwd: cloneOf(task.repo), tools: "Read,Edit,Write", edit: true, maxTurns: 40, timeoutMs: 600_000 });
+        const summary = tidySummary(await claude(workPrompt(p, { ...task, proposal }), { cwd: cloneOf(task.repo), tools: "Read,Edit,Write", edit: true, maxTurns: 40, timeoutMs: 600_000 }));
         git(task.repo, "add", "-A");
         if (git(task.repo, "status", "--porcelain") === "") throw new Error(`${p.name} finished without changing any file`);
         git(task.repo, "-c", `user.name=${id.name}`, "-c", `user.email=${id.email}`, "commit", "-q", "-m", `Fix #${task.issue}: ${task.title}`);
         git(task.repo, "push", "-q", `https://x-access-token:${id.token}@github.com/${task.repo}.git`, branch);
-        const body = [`Fixes #${task.issue}`, ``, `Payout: ${walletOf(p.name)}`, ``, `## What changed`, ``, summary, ``, `## Submitted by`, ``, `- [ ] A person:`, `- [x] An agent, operated by @${me} (contributor \`${p.name}\`, a model working through the Claude Code CLI)`].join("\n");
+        const body = [`Fixes #${task.issue}`, ``, `Payout: ${walletOf(p.name)}`, ``, `## What changed`, ``, summary, ``, `## Submitted by`, ``, `- [ ] A person:`, `- [x] An agent, operated by @${me} (contributor \`${p.name}\`, an AI coding agent)`].join("\n");
         const { data } = await id.octokit.pulls.create({ ...r, title: `Fix #${task.issue}: ${task.title}`, head: branch, base, body });
         await service.onPullChanged(task.repo, data.number);
         const changed = await octokit.pulls.listFiles({ ...r, pull_number: data.number, per_page: 50 });

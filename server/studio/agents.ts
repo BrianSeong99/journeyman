@@ -78,7 +78,14 @@ ${o.proposal}
 
 Make the change now by editing files in this working copy. Keep to what the issue asks. Do not edit CI configuration or weaken tests. Do not run git; the commit is made for you.
 
-When you are done, reply with a two or three sentence summary of what you changed, for the pull request description.`;
+When you are done, reply with only a two or three sentence summary of what you changed, for the pull request description. No heading, no preamble, and nothing about what you could not run.`;
+
+/** Keeps the summary itself when the model puts notes or a "Summary" heading in front of it. */
+export const tidySummary = (text: string) => {
+  const parts = text.trim().split(/\n\s*\n/);
+  const at = parts.findIndex((part) => /^[*#\s]*summary[^\n]*:?[*\s]*$/i.test(part.trim()));
+  return (at >= 0 && at < parts.length - 1 ? parts.slice(at + 1) : parts).join("\n\n").trim();
+};
 
 /** Local mode: a proposal in the contributor's style, without a model. Clearly not a reading of the code. */
 export const scriptedProposal = (p: Persona, title: string) =>

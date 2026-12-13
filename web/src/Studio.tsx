@@ -163,7 +163,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
             </div>
             {state && (
               <button onClick={() => setShowWallet((v) => !v)} aria-expanded={showWallet} className="shrink-0 rounded-md border border-line bg-white px-2.5 py-1 text-right text-xs hover:bg-hover">
-                <span className="block text-muted">Agent wallet</span>
+                <span className="block text-muted">Sponsor wallet</span>
                 <span className="block font-semibold tabular-nums">{state.wallet.usdc} USDC</span>
               </button>
             )}
