@@ -15,7 +15,7 @@
  * GitHub Apps from `npm run apps` are installed on the repository, the bot and the
  * contributors post as themselves; otherwise they post through your account.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -82,7 +82,7 @@ interface ChangedFile {
   /** Unified diff hunks, as GitHub returns them. Missing for binary or very large files. */
   patch?: string;
 }
-/** Whatever pays for a task: a key held by the studio, or a Circle Agent Wallet driven through the Circle CLI. */
+/** Whatever pays for a task. Today that is a key the studio holds; the interface is where another kind of wallet would plug in. */
 interface Payer {
   address: string;
   label: string;
@@ -133,35 +133,6 @@ const keyPayer = (account: PrivateKeyAccount, label: string): Payer => ({
     return { ok: res.ok, data: (await res.json()) as { fundTx?: string; error?: string } };
   },
 });
-/**
- * Pays from a Circle Agent Wallet. The studio never sees a key: the Circle CLI signs the
- * standard x402 (exact, EIP-3009) offer from the wallet, within --max-amount.
- */
-const circlePayer = (address: string, chain: string): Payer => ({
-  address,
-  label: `Circle Agent Wallet on ${chain}`,
-  pay: (url, body, maxUsdc) =>
-    new Promise((resolve) => {
-      const args = ["services", "pay", url, "-X", "POST", "-d", body, "-H", "Content-Type: application/json", "--address", address, "--chain", chain, "--direct", "--max-amount", maxUsdc, "--timeout", "90", "-q"];
-      const child = spawn("circle", args, { stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      let err = "";
-      child.stdout.on("data", (d) => (out += d));
-      child.stderr.on("data", (d) => (err += d));
-      child.on("error", (e) => resolve({ ok: false, data: { error: `could not run the Circle CLI: ${e.message}` } }));
-      child.on("close", (code) => {
-        const start = out.indexOf("{");
-        try {
-          const data = JSON.parse(out.slice(start, out.lastIndexOf("}") + 1)) as { fundTx?: string; error?: string | { message?: string } };
-          if (typeof data.error === "object") return resolve({ ok: false, data: { error: data.error?.message ?? "the Circle CLI reported an error" } });
-          resolve({ ok: code === 0 && Boolean(data.fundTx), data: data as { fundTx?: string; error?: string } });
-        } catch {
-          resolve({ ok: false, data: { error: `the Circle CLI exited with ${code}: ${(err.trim() || out.trim() || "no output").slice(0, 300)}` } });
-        }
-      });
-    }),
-});
-
 const driver = LIVE ? await live() : await local();
 
 // ---- state: the conversation and the tasks live here, not in the browser --------
@@ -656,8 +627,7 @@ async function live(): Promise<Driver> {
   };
 
   const balance = (who: Hex) => publicClient.readContract({ address: USDC, abi: usdcAbi, functionName: "balanceOf", args: [who] });
-  // CIRCLE_WALLET switches the paying wallet from the key in the keys file to a Circle Agent Wallet.
-  const payer = process.env.CIRCLE_WALLET ? circlePayer(process.env.CIRCLE_WALLET, process.env.CIRCLE_CHAIN ?? "ARC-TESTNET") : keyPayer(acct.sponsor, "A key in the testnet keys file");
+  const payer = keyPayer(acct.sponsor, "The sponsor key in your testnet keys file");
   return {
     app,
     store,
