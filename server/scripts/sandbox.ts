@@ -132,9 +132,10 @@ async function client(cmd: string, args: string[]) {
     if (!res) (console.error(`No sandbox on ${BASE}. Start it first with: npm run sandbox`), process.exit(1));
     const out = await res.json();
     if (cmd === "status") {
-      const s = out as { issues: object[]; usdc: Record<string, string>; escrowContract: string };
+      const s = out as { issues: object[]; usdc: Record<string, string>; escrowContract?: string };
       console.table(s.issues);
       console.table(s.usdc);
+      console.log(`Escrow contract  ${s.escrowContract ?? "-"}`);
     } else if (cmd === "comments") {
       for (const c of out as { author: string; body: string }[]) console.log(`\n--- ${c.author}\n${c.body.replace(/<!--.*?-->/g, "").trim()}`);
     } else show(out);
