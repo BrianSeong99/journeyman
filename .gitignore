@@ -20,3 +20,6 @@ demo/hashwick/test/hidden/
 demo/hashwick/.vitest/
 demo/hashwick/.result.json
 .ci-*/
+
+# test coverage output
+coverage/
