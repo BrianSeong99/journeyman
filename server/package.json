@@ -12,6 +12,7 @@
     "test:fork": "FORK=testnet vitest run --config harness/vitest.fork.config.ts && FORK=mainnet vitest run --config harness/vitest.fork.config.ts",
     "check:arc": "tsx harness/live-arc.ts testnet && tsx harness/live-arc.ts mainnet",
     "check:circle": "tsx harness/live-circle.ts",
+    "test:testnet": "tsx harness/testnet-e2e.ts",
     "fund": "tsx scripts/fund.ts",
     "claim": "tsx scripts/claim.ts",
     "demo:local": "tsx scripts/demo-local.ts"

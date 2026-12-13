@@ -102,7 +102,11 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | Buyer signature against real USDC on Arc | `make check-live` simulates the real `transferWithAuthorization` on both networks | Accepted |
 | Request format and seller proof against Circle's live facilitator | `make check-live`, with an unfunded throwaway buyer | Accepted (rejected only for `insufficient_funds`) |
 
-Not done yet: a payment that actually settles through Circle with a funded wallet, a deployment on Arc testnet, and a run against a live GitHub repo.
+| The real thing on Arc testnet | `npm run test:testnet` in `server/`: deploys the escrow, funds through Circle's facilitator with real testnet USDC, pays out on merge, refunds, and lets a worker claim with its own wallet | Pass |
+
+Escrow on Arc testnet from that run: [`0x0439de78cf41211128452e1e7cc71b305edc9c73`](https://testnet.arcscan.app/address/0x0439de78cf41211128452e1e7cc71b305edc9c73).
+
+Not done yet: a run against a live GitHub repo (the tests use signed webhook payloads and an in-memory GitHub).
 
 Two things the testing turned up that are worth knowing:
 
