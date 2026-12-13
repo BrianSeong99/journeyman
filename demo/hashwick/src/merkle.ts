@@ -35,6 +35,7 @@ export function createTree(seed: Uint8Array, height: number): Tree {
 
 export function sign(tree: Tree, message: Uint8Array | string): TreeSignature {
   const index = tree.nextIndex;
+  tree.nextIndex++;
   const path = Array.from({ length: tree.height }, (_, h) => tree.nodes[h]![(index >> h) ^ 1]!);
   return { index, signature: wots.sign(leafKey(tree.seed, index), message), path };
 }
