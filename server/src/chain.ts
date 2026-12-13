@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, defineChain, http, type Chain, type LocalAccount, type PublicClient, type WalletClient } from "viem";
+import { createPublicClient, createWalletClient, defineChain, http, maxUint256, type Chain, type LocalAccount, type PublicClient, type WalletClient } from "viem";
 import { escrowAbi, usdcAbi } from "./abi.js";
 
 export function chainFor(chainId: number, rpcUrl: string, explorerUrl?: string): Chain {
@@ -19,6 +19,21 @@ export function makeClients(chain: Chain, account: LocalAccount, opts: { polling
   return { publicClient, wallet };
 }
 
+/**
+ * One wallet, one transaction at a time. Two sends at once would pick the same
+ * nonce and one would fail, so everything the server wallet sends goes through here.
+ */
+const queues = new Map<string, Promise<unknown>>();
+export function serial<T>(account: string, fn: () => Promise<T>): Promise<T> {
+  const key = account.toLowerCase();
+  const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
+  queues.set(
+    key,
+    run.catch(() => {}),
+  );
+  return run;
+}
+
 export const ONCHAIN_STATUS = ["none", "funded", "released", "refunded"] as const;
 
 /** Thin typed wrapper over the escrow and USDC contracts. */
@@ -34,7 +49,11 @@ export class Escrow {
     return this.wallet.account!;
   }
 
-  private async send(request: Parameters<WalletClient["writeContract"]>[0]) {
+  private send(request: Parameters<WalletClient["writeContract"]>[0]) {
+    return serial(this.account.address, () => this.sendNow(request));
+  }
+
+  private async sendNow(request: Parameters<WalletClient["writeContract"]>[0]) {
     const hash = await this.wallet.writeContract(request);
     const receipt = await this.publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw new Error(`transaction reverted: ${hash}`);
@@ -60,7 +79,8 @@ export class Escrow {
       args: [this.account.address, this.address],
     });
     if (allowance < amount) {
-      await this.send({ address: this.usdc, abi: usdcAbi, functionName: "approve", args: [this.address, amount], account: this.account, chain: this.wallet.chain });
+      // Approve once, not per bounty: the escrow only ever pulls what fund() is told to.
+      await this.send({ address: this.usdc, abi: usdcAbi, functionName: "approve", args: [this.address, maxUint256], account: this.account, chain: this.wallet.chain });
     }
     return this.send({ address: this.address, abi: escrowAbi, functionName: "fund", args: [bountyId, funder, amount, BigInt(deadline)], account: this.account, chain: this.wallet.chain });
   }

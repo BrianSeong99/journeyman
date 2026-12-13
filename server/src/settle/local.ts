@@ -1,5 +1,6 @@
 import type { PublicClient, WalletClient } from "viem";
 import { usdcAbi } from "../abi.js";
+import { serial } from "../chain.js";
 import type { Settler, SettleResult } from "./types.js";
 import type { PaymentPayload, PaymentRequirements } from "../x402.js";
 
@@ -15,7 +16,11 @@ export class LocalSettler implements Settler {
     private readonly wallet: WalletClient,
   ) {}
 
-  async settle(payload: PaymentPayload, requirements: PaymentRequirements): Promise<SettleResult> {
+  settle(payload: PaymentPayload, requirements: PaymentRequirements): Promise<SettleResult> {
+    return serial(this.wallet.account!.address, () => this.settleNow(payload, requirements));
+  }
+
+  private async settleNow(payload: PaymentPayload, requirements: PaymentRequirements): Promise<SettleResult> {
     const { authorization: a, signature } = payload.payload;
     try {
       const hash = await this.wallet.writeContract({

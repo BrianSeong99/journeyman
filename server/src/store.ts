@@ -21,6 +21,18 @@ export interface BountyRecord {
   releaseSignature?: `0x${string}`;
   refundSignature?: `0x${string}`;
   payoutTx?: `0x${string}`;
+  /** Task size from the issue form. */
+  size?: "S" | "M" | "L";
+  /** Who said they are working on it. A courtesy hold, not a lock. */
+  claim?: { by: string; at: number; expiresAt: number };
+  /** Everyone who has held a claim here. One claim per person per issue. */
+  claimants?: string[];
+  /** Open pull requests that say they fix this issue. */
+  prs?: { number: number; author: string; url: string; wallet?: `0x${string}` }[];
+  /** A merged pull request could not be paid yet, and why. */
+  held?: "no_wallet" | "edited";
+  /** When the issue was closed as "completed" with no payout yet (ms). */
+  closedAt?: number;
   updatedAt: number;
 }
 
@@ -80,6 +92,11 @@ export class Store {
     this.bounties.set(bountyId, next);
     this.persist();
     return next;
+  }
+
+  remove(bountyId: string) {
+    this.bounties.delete(bountyId);
+    this.persist();
   }
 
   log(kind: string, message: string, extra: { bountyId?: `0x${string}`; tx?: `0x${string}` } = {}): EventRecord {

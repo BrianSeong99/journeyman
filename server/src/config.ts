@@ -32,6 +32,20 @@ const schema = z.object({
 
   // Guard rails
   MAX_BOUNTY_USDC: z.coerce.number().default(50),
+  // The smallest reward, and the amount the bot suggests. 0.00001 USDC is 10 base units.
+  TASK_UNIT_USDC: z.string().regex(/^\d{1,9}(\.\d{1,6})?$/).default("0.00001"),
+  // How long a /claim holds a task, and how many one person may hold at once.
+  CLAIM_HOURS: z.coerce.number().positive().default(24),
+  MAX_ACTIVE_CLAIMS: z.coerce.number().int().positive().default(2),
+  // An issue closed as "completed" with nothing merged is refunded after this long.
+  CLOSE_GRACE_SECONDS: z.coerce.number().min(0).default(120),
+  // Refuse to fund a task whose issue form is incomplete.
+  REQUIRE_TASK_FORM: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  // Calls to /fund allowed per client per minute.
+  FUND_RATE_PER_MINUTE: z.coerce.number().int().positive().default(30),
   DEFAULT_DEADLINE_HOURS: z.coerce.number().default(168),
   // When true the server submits release/refund itself. When false it only
   // posts the signature and the worker claims with its own wallet.

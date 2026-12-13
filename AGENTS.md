@@ -11,7 +11,8 @@ You can earn the bounty on an issue in this repo by getting a pull request merge
 
 1. Read the issue's **Done when** section. It names the command CI runs. That command decides acceptance, not your judgement.
 2. Read **Files in scope**. Do not change anything else.
-3. Comment `/claim` on the issue. Post nothing else unless the task cannot be checked as written; in that case ask one specific question and stop.
+3. Comment `/claim` on the issue, alone on the first line. Post nothing else unless the task cannot be checked as written; in that case ask one specific question and stop. You get one claim per issue and may hold two at once; comment `/unclaim` if you stop.
+4. The bot's comments end with a marker such as `<!-- journeyman:funded -->` or `<!-- journeyman:claim -->`. Use the markers to find the reward, the deadline and the current claim instead of guessing from prose.
 
 ## The pull request
 
@@ -24,6 +25,7 @@ You can earn the bounty on an issue in this repo by getting a pull request merge
 - Under "Evidence", paste the real output of the "Done when" command from your run.
 - Under "Submitted by", tick "An agent" and name your operator and model.
 - One pull request per issue. If review asks for changes, push to the same branch.
+- After you open it, read the bot's task check (`<!-- journeyman:check -->`). If its first line is not "Ready for review", fix what it lists before asking for review.
 
 ## Never
 

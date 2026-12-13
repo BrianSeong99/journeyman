@@ -46,7 +46,9 @@ describe("bad requests", () => {
     for (const amount of ["1e3", "0x10", " 5", "5 ", "10.1234567", 0.1 + 0.2, "Infinity", "", "1,5"]) {
       expect((await t.app.request("/fund", init(1, amount as string))).status, String(amount)).toBe(400);
     }
-    expect((await t.app.request("/fund", init(1, "0.000001"))).status).toBe(402);
+    expect((await t.app.request("/fund", init(1, "0.00001"))).status).toBe(402);
+    // One base unit is below the 0.00001 USDC task unit.
+    expect((await t.app.request("/fund", init(1, "0.000001"))).status).toBe(422);
   });
 
   it("rejects a deadline shorter than an hour before taking any money", async () => {
@@ -162,7 +164,7 @@ describe("webhook edge cases", () => {
     t.github.addPull(REPO, { number: 70, body: "Fixes #7", merged: true });
     await t.webhook("pull_request", merged(70));
     expect(await status(7)).toBe("funded");
-    expect(t.github.comments.at(-1)?.body).toContain("no payout wallet");
+    expect(t.github.comments.at(-1)?.body).toContain("No payout wallet");
   });
 
   it("ignores a merged pull request that links an issue with no bounty", async () => {

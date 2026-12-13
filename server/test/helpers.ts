@@ -44,7 +44,7 @@ export async function startAnvil(port: number, forkUrl?: string): Promise<ChildP
 }
 
 /** Deploys MockUSDC + IssueEscrow on a fresh anvil and wires a full in-process server. */
-export async function setup(port: number, overrides: { autoSubmit?: boolean; chainId?: number; usdcAt?: Hex; dataFile?: string } = {}) {
+export async function setup(port: number, overrides: { autoSubmit?: boolean; chainId?: number; usdcAt?: Hex; dataFile?: string; now?: () => number; fundRatePerMinute?: number; maxActiveClaims?: number } = {}) {
   const rpcUrl = `http://127.0.0.1:${port}`;
   const chainId = overrides.chainId ?? 31337;
   const chain = chainFor(chainId, rpcUrl);
@@ -96,9 +96,11 @@ export async function setup(port: number, overrides: { autoSubmit?: boolean; cha
       defaultDeadlineHours: 168,
       autoSubmit: overrides.autoSubmit ?? true,
       maxTimeoutSeconds: 300,
+      now: overrides.now,
+      maxActiveClaims: overrides.maxActiveClaims,
     },
   );
-  const app = createApp({ service, store, webhookSecret: WEBHOOK_SECRET, publicUrl: "http://journeyman.local", info: { name: "journeyman", network: `eip155:${chainId}`, escrow: escrowAddress, usdc, settler: "local", explorerUrl: "http://explorer.local", bountyLabel: "bounty" } });
+  const app = createApp({ service, store, webhookSecret: WEBHOOK_SECRET, publicUrl: "http://journeyman.local", fundRatePerMinute: overrides.fundRatePerMinute ?? 100_000, info: { name: "journeyman", network: `eip155:${chainId}`, escrow: escrowAddress, usdc, settler: "local", explorerUrl: "http://explorer.local", bountyLabel: "bounty" } });
 
   /** fetch() bound to the in-process app, so the buyer client can be used unchanged. */
   const appFetch: typeof fetch = async (input, init) => app.request(String(input), init as RequestInit);

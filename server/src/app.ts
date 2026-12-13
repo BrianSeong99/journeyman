@@ -29,16 +29,40 @@ export interface AppDeps {
   webhookSecret: string;
   publicUrl: string;
   info: Record<string, unknown>;
+  /** Calls to /fund allowed per client per minute. */
+  fundRatePerMinute?: number;
 }
 
-export function createApp({ service, store, webhookSecret, publicUrl, info }: AppDeps) {
+/** Fixed-window counter per client. Enough to stop one caller from hammering /fund. */
+function rateLimit(perMinute: number) {
+  const hits = new Map<string, { windowStart: number; count: number }>();
+  return (key: string, now = Date.now()) => {
+    const h = hits.get(key);
+    if (!h || now - h.windowStart >= 60_000) {
+      if (hits.size > 10_000) hits.clear();
+      hits.set(key, { windowStart: now, count: 1 });
+      return 0;
+    }
+    h.count++;
+    return h.count > perMinute ? Math.ceil((h.windowStart + 60_000 - now) / 1000) : 0;
+  };
+}
+
+export function createApp({ service, store, webhookSecret, publicUrl, info, fundRatePerMinute = 30 }: AppDeps) {
   const app = new Hono();
+  const limited = rateLimit(fundRatePerMinute);
   app.use("/api/*", cors());
 
   app.get("/health", (c) => c.json({ ok: true }));
 
   // ---- x402: fund an issue ---------------------------------------------
   app.post("/fund", async (c) => {
+    const client = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "direct";
+    const retryAfter = limited(client);
+    if (retryAfter > 0) {
+      c.header("Retry-After", String(retryAfter));
+      return c.json({ error: "too many requests" }, 429);
+    }
     const parsed = fundBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "invalid body" }, 400);
     const req = parsed.data;
@@ -81,31 +105,51 @@ export function createApp({ service, store, webhookSecret, publicUrl, info }: Ap
     const body = JSON.parse(raw) as {
       action?: string;
       repository?: { full_name?: string };
-      issue?: { number: number; state_reason?: string | null };
+      issue?: { number: number; state_reason?: string | null; pull_request?: unknown };
       label?: { name?: string };
+      comment?: { body?: string; user?: { login?: string; type?: string } };
       pull_request?: { number: number; merged?: boolean };
     };
     const repo = body.repository?.full_name?.toLowerCase();
     if (!repo) return c.json({ ignored: "no repository" });
 
     if (event === "issues" && body.issue) {
+      const n = body.issue.number;
       if (body.action === "labeled" && body.label?.name === info.bountyLabel) {
-        await service.onIssueLabeled(repo, body.issue.number);
+        await service.onIssueLabeled(repo, n);
         return c.json({ handled: "issue_labeled" });
       }
-      if (body.action === "closed" && body.issue.state_reason !== "completed") {
-        const tx = await service.onIssueClosed(repo, body.issue.number);
+      if (body.action === "edited") {
+        await service.onIssueEdited(repo, n);
+        return c.json({ handled: "issue_edited" });
+      }
+      if (body.action === "closed") {
+        const tx = await service.onIssueClosed(repo, n, body.issue.state_reason ?? "not_planned");
         return c.json({ handled: "issue_closed", refundTx: tx ?? null });
       }
+      if (body.action === "reopened") {
+        await service.onIssueReopened(repo, n);
+        return c.json({ handled: "issue_reopened" });
+      }
+    }
+    // Comments on issues only (GitHub sends pull request comments here too), and never the bot's own.
+    if (event === "issue_comment" && body.action === "created" && body.issue && !body.issue.pull_request && body.comment?.user?.login && body.comment.user.type !== "Bot") {
+      const result = await service.onComment(repo, body.issue.number, body.comment.user.login, body.comment.body ?? "");
+      return c.json({ handled: "comment", result });
     }
     if (event === "pull_request" && body.pull_request) {
-      if (body.action === "opened" || body.action === "reopened" || body.action === "edited") {
-        await service.onPullOpened(repo, body.pull_request.number);
-        return c.json({ handled: "pull_opened" });
+      const n = body.pull_request.number;
+      if (body.action === "opened" || body.action === "reopened" || body.action === "edited" || body.action === "synchronize") {
+        await service.onPullChanged(repo, n);
+        return c.json({ handled: "pull_changed" });
       }
       if (body.action === "closed" && body.pull_request.merged) {
-        const released = await service.onPullMerged(repo, body.pull_request.number);
+        const released = await service.onPullMerged(repo, n);
         return c.json({ handled: "pull_merged", released });
+      }
+      if (body.action === "closed") {
+        await service.onPullClosed(repo, n);
+        return c.json({ handled: "pull_closed" });
       }
     }
     return c.json({ ignored: `${event}.${body.action}` });

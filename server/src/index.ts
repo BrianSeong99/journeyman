@@ -47,6 +47,11 @@ const service = new BountyService(
     defaultDeadlineHours: config.DEFAULT_DEADLINE_HOURS,
     autoSubmit: config.AUTO_SUBMIT,
     maxTimeoutSeconds: config.SETTLER === "circle" ? 12 : 300,
+    taskUnitUsdc: config.TASK_UNIT_USDC,
+    claimHours: config.CLAIM_HOURS,
+    maxActiveClaims: config.MAX_ACTIVE_CLAIMS,
+    closeGraceSeconds: config.CLOSE_GRACE_SECONDS,
+    requireTaskForm: config.REQUIRE_TASK_FORM,
   },
 );
 
@@ -55,6 +60,7 @@ const app = createApp({
   store,
   webhookSecret: config.GITHUB_WEBHOOK_SECRET,
   publicUrl: config.PUBLIC_URL,
+  fundRatePerMinute: config.FUND_RATE_PER_MINUTE,
   info: {
     name: "journeyman",
     network: `eip155:${config.CHAIN_ID}`,
@@ -82,6 +88,9 @@ publicClient.watchContractEvent({
     }
   },
 });
+
+// Expire stale claims, and refund issues that were closed with nothing merged.
+setInterval(() => void service.sweep().catch(console.error), 30_000).unref();
 
 serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   console.log(`journeyman server on :${port}  settler=${settler.name}  github=${config.GITHUB_TOKEN ? "live" : "fake"}`);
