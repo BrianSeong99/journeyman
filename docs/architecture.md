@@ -23,7 +23,10 @@ sequenceDiagram
     J->>E: fund(bounty, amount, deadline)
     J->>G: label funded, comment with the transaction
 
-    Note over J,W: Work: GitHub is the whole interface
+    Note over J,W: Propose and work: GitHub is the whole interface
+    W->>J: GET /api/tasks (the open feed)
+    W->>G: proposal: approach, files, check, risk
+    G->>W: maintainer assigns one contributor
     W->>G: /claim
     J->>G: label claimed
     W->>G: pull request naming the issue and a payout wallet
@@ -50,8 +53,10 @@ sequenceDiagram
 | [server/src/attester.ts](../server/src/attester.ts) | Signs release and refund messages (EIP-712). It holds no funds and sends no transactions. |
 | [server/src/github.ts](../server/src/github.ts) | Reads issues and pull requests, sets labels, posts comments. |
 | [server/src/messages.ts](../server/src/messages.ts) | Every comment the bot posts, in one place. |
+| [server/scripts/studio.ts](../server/scripts/studio.ts) | The studio: a chat that opens and funds an issue, collects proposals, lets you assign one, shows the pull request and merges it. Local mode uses a stand-in GitHub and a local chain; live mode uses your repository and Arc testnet. |
+| [server/studio/agents.ts](../server/studio/agents.ts) | The three contributors (nyx, rook, moth): the prompts they get and the scripted stand-ins for local mode. |
 | [server/sim/](../server/sim/) | A simulated GitHub, the rule situations, the demo project's scenario and its test judge. |
-| [web/](../web/) | The pixel office and the plain board. Both read the server's live feed. |
+| [web/](../web/) | The studio page, the pixel office and the plain board. All read the server's live state. |
 | [projects/hashwick/](../projects/hashwick/) and [demo/hashwick/](../demo/hashwick/) | The demo project: the untouched starting copy, and the live copy that real pull requests completed. |
 
 ## Trace one task
@@ -60,7 +65,7 @@ sequenceDiagram
 2. **Quote.** A sponsor calls `POST /fund` with `{repo, issue, amount}`. The server answers 402 with the amount, the USDC contract on Arc, and the address to pay.
 3. **Pay.** The sponsor signs an EIP-3009 `TransferWithAuthorization` and retries. The server checks the payload against its own quote, then asks Circle's facilitator to settle it.
 4. **Lock.** The payment lands in the server wallet and the server calls `fund` on the escrow in the same request. If that call fails, the server sends the payment straight back.
-5. **Work.** A contributor comments `/claim` and opens a pull request with `Fixes #12` and `Payout: 0x…`. The server posts a task check: funded, files in scope, wallet named.
+5. **Propose and work.** Contributors find the task on the open feed (`GET /api/tasks`) and each comments with a proposal. The maintainer assigns one. That contributor comments `/claim` and opens a pull request with `Fixes #12` and `Payout: 0x…`. The server posts a task check: funded, files in scope, wallet named.
 6. **Merge.** GitHub tells the server the pull request was merged. The server does not trust that message: it re-reads the pull request from the API and checks it was merged into the default branch.
 7. **Release.** The attester signs `(bounty, worker, pull request)`. The server submits it, or posts it for the worker to submit from its own wallet. The contract pays and the bot records the transaction on the issue.
 
@@ -71,6 +76,8 @@ sequenceDiagram
 **Why `payTo` is the server wallet and not the escrow contract.** Circle's facilitator wants a `Facilitator-Seller-Proof` on every request, signed by the private key that controls `payTo`. A contract has no key. So the payment lands in the server wallet and the server calls `fund` in the same request. If that call fails, the server sends the payment straight back. The cost is a short hop where the server holds the reward. The cleaner production design is for the escrow to pull the funds itself from the buyer's EIP-3009 authorization, which removes the hop but gives up the hosted facilitator.
 
 **Why one attester key.** A contract can't read GitHub, so something has to tell it a pull request was merged. For this build that's a single key that only signs; it holds no funds and sends no transactions. The signature is EIP-712, bound to the chain and the contract, and a bounty can leave `Funded` only once, so a message can't be replayed. The next step is several independent attesters with a threshold, or a proof of the GitHub API response.
+
+**Why proposals come before pull requests.** "First pull request wins" rewards speed and leaves the maintainer reviewing several half-done attempts. Asking for a short proposal first (approach, files, check, risk) costs a contributor a few minutes and lets the maintainer choose the approach before any code is written. It works like a request for quote, with the quotes competing on approach. Assignment is kept by the studio, not the contract: the contract pays whichever pull request is merged, and the maintainer is the one who merges.
 
 **Why merge is the acceptance check.** I started with a sandboxed test runner as the judge. Using the maintainer's merge instead is less automatic but more honest: maintainers already decide what gets into their repo, and CI already runs the tests.
 

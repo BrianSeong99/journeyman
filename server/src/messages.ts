@@ -12,14 +12,17 @@ export const marker = (kind: string) => `<!-- journeyman:${kind} -->`;
 const when = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const join = (kind: string, lines: (string | false | undefined)[]) => [...lines.filter((l): l is string => typeof l === "string"), "", marker(kind)].join("\n");
 
+/** A server on the maintainer's own machine has no address worth printing in a public comment. */
+const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(url);
+
 export const openForFunding = (o: { publicUrl: string; repo: string; issue: number; unit: string; size: string | null }) =>
   join("task", [
     `**Open for funding.** The task description is complete${o.size ? ` (size ${o.size})` : ""}.`,
     ``,
-    `Fund it with one paid call, no account needed:`,
+    isLocal(o.publicUrl) ? `Fund it with one paid call to the maintainer's Journeyman server, no account needed:` : `Fund it with one paid call, no account needed:`,
     ``,
     "```",
-    `POST ${o.publicUrl}/fund`,
+    isLocal(o.publicUrl) ? `POST /fund` : `POST ${o.publicUrl}/fund`,
     `{"repo": "${o.repo}", "issue": ${o.issue}, "amount": "${o.unit}"}`,
     "```",
     ``,

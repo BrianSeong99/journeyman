@@ -3,7 +3,7 @@
 | Layer | How it's tested | Result |
 | --- | --- | --- |
 | `IssueEscrow` | 28 unit and fuzz tests, 2 invariants, 100% line and branch coverage | Pass |
-| Server flow on a local chain | 53 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
+| Server flow on a local chain | 55 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
 | The workflow rules under load | `npm run sim`: 21 situations from `CONTRIBUTING.md` (races, abandoned claims, rewritten payout lines, out-of-scope pull requests, forged webhooks and more) run concurrently against the real server on a local chain, then every unit of money is traced. 400 stories on each of three seeds | Pass |
 | The demo project | `server/test/project.test.ts`: as published exactly the 12 open tasks' tests fail; after the simulated project runs, all pass, 12 pull requests are paid, 4 bad submissions earn nothing, nothing is merged on a red run, escrow ends empty | Pass |
 | A real repository and Arc testnet together | `server/scripts/run-github.ts` on this repository: 12 real issues, 15 pull requests, GitHub Actions as judge, Circle settlement, 12 payouts. GitHub's verdict matched the local test run on all 14 judged submissions | Pass |
