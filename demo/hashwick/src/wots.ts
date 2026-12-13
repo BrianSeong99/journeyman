@@ -31,6 +31,7 @@ export function digits(digest: Uint8Array, w: number = 16): number[] {
     out.push((digest[at >> 3]! >> (8 - bits - (at & 7))) & (w - 1));
   }
   let checksum = 0;
+  for (const d of out) checksum += w - 1 - d;
   for (let i = len2 - 1; i >= 0; i--) out.push(Math.floor(checksum / w ** i) % w);
   return out;
 }
