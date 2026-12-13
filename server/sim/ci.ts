@@ -3,7 +3,7 @@
  * projects/hashwick and runs its real test suite there, public and hidden tests both.
  */
 import { execFile } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import taskList from "./tasks.json" with { type: "json" };
@@ -37,6 +37,8 @@ export interface CiResult {
 }
 
 function walk(dir: string, base = dir): string[] {
+  // examples/ does not exist until someone finishes an example task.
+  if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
     return statSync(full).isDirectory() ? walk(full, base) : [full.slice(base.length + 1)];
