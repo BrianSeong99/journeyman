@@ -62,3 +62,219 @@ body {
     transition: none !important;
   }
 }
+
+/* ---- the office view: pixel art, hard edges, one pixel font ---- */
+.office {
+  --ink: #1d2340;
+  --paper: #fffbe9;
+  --grass: #6fae7c;
+  --u: 3px;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  font-size: 16px;
+  line-height: 1.25;
+  background-color: var(--grass);
+  background-image: radial-gradient(#62a070 1.5px, transparent 1.5px), radial-gradient(#7dba89 1.5px, transparent 1.5px);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+.office-stage {
+  position: absolute;
+  inset: -28px 0 28px;
+  display: grid;
+  place-items: center;
+}
+.office-stage canvas {
+  image-rendering: pixelated;
+}
+.office-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.office-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  will-change: transform;
+}
+.office-name {
+  font-size: calc(5.5px * var(--px));
+  color: #fff;
+  text-shadow: 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink);
+}
+.office-sign {
+  padding: 0 calc(2px * var(--px));
+  font-size: calc(7px * var(--px));
+  font-weight: 600;
+  color: #fff;
+  background: var(--tone);
+  border: calc(1px * var(--px)) solid var(--ink);
+}
+.office-count {
+  padding: 0 calc(2px * var(--px));
+  font-size: calc(6px * var(--px));
+  font-weight: 600;
+  background: #ffd23f;
+  border: calc(1px * var(--px)) solid var(--ink);
+}
+.office-bubble {
+  padding: calc(1px * var(--px)) calc(3px * var(--px));
+  font-size: calc(6.5px * var(--px));
+  font-weight: 600;
+  background: #fff;
+  border: calc(1px * var(--px)) solid var(--ink);
+  box-shadow: calc(1px * var(--px)) calc(1px * var(--px)) 0 var(--ink);
+  z-index: 2;
+}
+.office-panel {
+  position: absolute;
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: var(--u) solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.office-panel h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.office-panel ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.office-title {
+  left: 20px;
+  top: 20px;
+}
+.office-title h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+.office-title p {
+  margin: 6px 0 4px;
+}
+.office-title a {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.office-title a:focus-visible {
+  outline: var(--u) solid #e2543a;
+  outline-offset: 2px;
+}
+.office-stats {
+  right: 20px;
+  top: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px 22px;
+}
+.office-stats dt {
+  font-size: 13px;
+}
+.office-stats dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.office-feed {
+  left: 20px;
+  bottom: 20px;
+  width: min(330px, 27vw);
+}
+.office-feed li {
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.6;
+}
+.office-feed li:last-child {
+  opacity: 1;
+  font-weight: 600;
+}
+.office-payroll {
+  right: 20px;
+  bottom: 20px;
+  min-width: 190px;
+}
+.office-payroll li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.office-payroll b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.office-chip {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink);
+}
+.office-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  max-width: min(520px, 40vw);
+  margin: 0;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  color: #fff;
+  background: var(--ink);
+  border: var(--u) solid #fff;
+  animation: office-pop 0.25s steps(3);
+}
+.office-error {
+  bottom: auto;
+  top: 22px;
+  background: #e2543a;
+}
+@keyframes office-pop {
+  from {
+    transform: translateX(-50%) translateY(8px);
+    opacity: 0;
+  }
+}
+@media (max-width: 820px) {
+  .office-feed,
+  .office-payroll {
+    display: none;
+  }
+  .office-title h1 {
+    font-size: 22px;
+  }
+  .office-title p {
+    display: none;
+  }
+  .office-panel {
+    padding: 8px 10px;
+  }
+  .office-stats dd {
+    font-size: 16px;
+  }
+  .office-caption {
+    max-width: 90vw;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-caption {
+    animation: none;
+  }
+}

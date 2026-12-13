@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { LayoutGroup } from "motion/react";
+import { Office } from "./Office";
 import { useBoard, type Bounty, type BountyStatus } from "./api";
 import { Ledger } from "./Ledger";
 import { Ticket } from "./Ticket";
@@ -21,8 +23,21 @@ const COL: Record<Tone, string> = { gray: "bg-col-gray", yellow: "bg-col-yellow"
 const sum = (list: Bounty[]) => list.reduce((total, b) => total + Number(b.amount ?? 0), 0);
 const usdc = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
+function useView() {
+  const read = () => (location.hash === "#board" ? "board" : "office");
+  const [view, setView] = useState(read);
+  useEffect(() => {
+    const on = () => setView(read());
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  return view;
+}
+
 export function App() {
   const { bounties, events, info, error } = useBoard();
+  const view = useView();
+  if (view === "office") return <Office bounties={bounties} events={events} info={info} error={error} />;
   const by = (status: BountyStatus) => bounties.filter((b) => b.status === status);
   const network = info.network === "eip155:5042002" ? "Arc testnet" : info.network === "eip155:31337" ? "Local chain" : (info.network ?? "…");
 
@@ -42,7 +57,10 @@ export function App() {
 
           <div className="mt-6 flex items-center gap-1 border-b border-line">
             <span className="-mb-px border-b-2 border-ink px-2 pb-2 font-medium">Board</span>
-            {import.meta.env.VITE_DEMO === "1" && <span className="mb-2 ml-auto rounded bg-tag-yellow px-1.5 py-0.5 text-xs">Scripted replay with sample data</span>}
+            <a href="#office" className="px-2 pb-2 text-muted hover:text-ink">
+              Office
+            </a>
+            {import.meta.env.VITE_DEMO === "1" && <span className="mb-2 ml-auto rounded bg-tag-yellow px-1.5 py-0.5 text-xs">Replay of a recorded local run</span>}
           </div>
         </header>
 

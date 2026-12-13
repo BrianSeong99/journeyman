@@ -20,6 +20,12 @@ export interface Bounty {
   prUrl?: string;
   worker?: string;
   payoutTx?: string;
+  role?: string;
+  size?: string;
+  claim?: { by: string; at: number; expiresAt: number };
+  prs?: { number: number; author: string; url: string; wallet?: string }[];
+  held?: string;
+  paidTo?: string;
   updatedAt: number;
 }
 
@@ -70,8 +76,12 @@ export function useBoard() {
         if (!alive) return;
         setBounties(b);
         if (e.length) {
-          lastId.current = e.at(-1)!.id;
-          setEvents((prev) => [...prev, ...e].slice(-200));
+          lastId.current = Math.max(lastId.current, e.at(-1)!.id);
+          // Two refreshes can overlap and return the same events; keep each once.
+          setEvents((prev) => {
+            const have = new Set(prev.map((x) => x.id));
+            return [...prev, ...e.filter((x) => !have.has(x.id))].slice(-200);
+          });
         }
         setError(null);
       } catch (err) {

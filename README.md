@@ -40,6 +40,17 @@ make demo    # whole flow on a local chain, board at http://localhost:8787
 
 `make demo` starts anvil, deploys a mock USDC and the escrow, runs the real server with an in-memory GitHub, and plays the story: three issues get labelled, a requester agent pays three 402s, two pull requests are merged and paid, one issue is closed and refunded. Open the board while it runs.
 
+## Watch a company run on it
+
+```bash
+make setup
+npm run demo:company      # then open http://localhost:8787
+```
+
+A small company staffed by agents ships one product: twelve tasks across research, design, engineering, marketing, legal and operations, each worth a few units of 0.00001 USDC. The page is a pixel office driven by the server's live feed. Workers walk to the job board when they claim a task, queue at the founder's desk when their pull request is open, and coins leave the escrow vault when a merge pays out. `#board` shows the same data as a plain board.
+
+The scenario is in `server/sim/company.ts`. It drives the real server on a local chain through a simulated GitHub (`server/sim/world.ts`), so nothing in it is faked except GitHub itself and the value of the money.
+
 ## Run it on Arc testnet
 
 1. Make two fresh keys: one for the server wallet (`payTo`), one for the attester. Fund the server wallet with testnet USDC from [faucet.circle.com](https://faucet.circle.com) for gas.
@@ -69,7 +80,8 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | --- | --- | --- |
 | `contracts/` | `IssueEscrow` and its tests | Solidity, Foundry, OpenZeppelin |
 | `server/` | 402 endpoint, webhook handler, attester, bot comments, read API | TypeScript, Hono, viem, zod, Octokit, Vitest |
-| `web/` | Job board and ledger for whoever runs the server | React, Vite, Tailwind, Motion |
+| `web/` | Pixel office and job board, both driven by the server's live feed | React, Vite, Tailwind, Motion, canvas |
+| `server/sim/` | Simulated GitHub, the 21 rule situations and the company scenario | TypeScript |
 
 ## Design decisions and trade-offs
 
@@ -97,7 +109,9 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | Layer | How it's tested | Result |
 | --- | --- | --- |
 | `IssueEscrow` | 28 unit and fuzz tests, 2 invariants, 100% line and branch coverage | Pass |
-| Server flow on a local chain | 43 tests: 402 quote, payment, escrow, review, merge, release, refund, bad payments, duplicate webhooks, restart | Pass |
+| Server flow on a local chain | 52 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
+| The workflow rules under load | `npm run sim`: 21 situations from `CONTRIBUTING.md` (races, abandoned claims, rewritten payout lines, out-of-scope pull requests, forged webhooks and more) run concurrently against the real server on a local chain, then every unit of money is traced. 400 stories on each of three seeds | Pass |
+| The smallest reward on Arc testnet | `harness/testnet-unit.ts`: a 0.00001 USDC task funded through Circle's facilitator and paid out | Pass |
 | Same flow on forks of Arc testnet and mainnet | `make test-fork` | Pass |
 | Buyer signature against real USDC on Arc | `make check-live` simulates the real `transferWithAuthorization` on both networks | Accepted |
 | Request format and seller proof against Circle's live facilitator | `make check-live`, with an unfunded throwaway buyer | Accepted (rejected only for `insufficient_funds`) |
@@ -111,6 +125,7 @@ Not done yet: a run against a live GitHub repo (the tests use signed webhook pay
 Two things the testing turned up that are worth knowing:
 
 - Real USDC on Arc can't move funds inside an anvil fork, because transfers go through a chain-level precompile anvil doesn't have. The fork tests put an EIP-3009 stand-in at USDC's address and first check it has the real token's EIP-712 domain.
+- A 0.00001 USDC reward costs the server about 0.0044 USDC in gas to lock and release, roughly 440 times the reward. At that size the escrow only makes sense with batched settlement (Circle nanopayments) or as a demo unit.
 - Circle's facilitator answers 401 when `payTo` is not the address that signed the seller proof, so `payTo` can't be the escrow contract. That's the reason for the server hop described above.
 
 ## Next
