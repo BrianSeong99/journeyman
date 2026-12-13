@@ -77,6 +77,8 @@ interface Driver {
   sponsor: PrivateKeyAccount;
   banner: string[];
   readIssue(repo: string, issue: number): Promise<{ title: string; body: string; url: string }>;
+  /** Opens a new issue on the repository, as you. */
+  createIssue(repo: string, title: string, body: string): Promise<{ issue: number; url: string }>;
   /** Marks the issue as a task and tells the server about it. */
   open(task: Task): Promise<void>;
   propose(task: Task, p: Persona): Promise<Proposal>;
@@ -96,7 +98,7 @@ const key = (repo: string, issue: number) => `${repo}#${issue}`;
 const caption = (line: string) => driver.store.log("caption", line);
 const parseLink = (input: string) => {
   const m = /(?:github\.com\/)?([\w.-]+)\/([\w.-]+)(?:\/issues\/|#)(\d+)/.exec(input.trim());
-  if (!m) throw new Error("Paste a link to a GitHub issue, like https://github.com/owner/name/issues/12");
+  if (!m) throw new Error("Paste a link to a GitHub repository or to one of its issues, like https://github.com/owner/name or https://github.com/owner/name/issues/12");
   return { repo: `${m[1]}/${m[2]}`.toLowerCase(), issue: Number(m[3]) };
 };
 const find = (body: Record<string, unknown>) => {
@@ -126,7 +128,27 @@ driver.app.get("/api/tasks", (c) =>
   c.json([...tasks.values()].filter((t) => ["funded", "proposing", "proposed"].includes(t.state)).map((t) => ({ repo: t.repo, issue: t.issue, title: t.title, url: t.url, rewardUsdc: t.reward, proposals: t.proposals.length }))),
 );
 
-route("/studio/issue", async ({ link }) => {
+const parseRepo = (input: string) => {
+  const m = /^(?:https?:\/\/)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(input.trim());
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+};
+/** A link to an issue puts that issue on the board. A link to a repository asks what the issue should say, then opens it. */
+route("/studio/issue", async ({ link, repo: forRepo, text }) => {
+  if (forRepo && text) {
+    const name = parseRepo(String(forRepo));
+    if (!name) throw new Error("That doesn't look like a GitHub repository");
+    const [first = "", ...rest] = String(text).trim().split("\n");
+    const title = first.trim().slice(0, 200);
+    if (title.length < 4) throw new Error("Write the issue in a sentence or more. The first line becomes its title.");
+    const body = rest.join("\n").trim();
+    const made = await driver.createIssue(name, title, body);
+    const task: Task = { repo: name, issue: made.issue, title, body, url: made.url, state: "new", proposals: [] };
+    tasks.set(key(name, made.issue), task);
+    say(`${key(name, made.issue)} opened: ${title}`);
+    return task;
+  }
+  const repoOnly = parseRepo(String(link ?? ""));
+  if (repoOnly) return { needsText: true, repo: repoOnly };
   const { repo, issue } = parseLink(String(link ?? ""));
   const existing = tasks.get(key(repo, issue));
   if (existing) return existing;
@@ -235,6 +257,7 @@ async function local(): Promise<Driver> {
   const t = await setup(8545, { requireTaskForm: false, maxActiveClaims: 10 });
   const sponsor = privateKeyToAccount(KEYS.requester);
   let pulls = 100;
+  let issues = 0;
   const hook = (event: string, repo: string, body: Record<string, unknown>) => t.webhook(event, { repository: { full_name: repo }, ...body });
   return {
     app: t.app,
@@ -254,6 +277,10 @@ async function local(): Promise<Driver> {
         /* offline or private: fall through */
       }
       return { title: `Issue #${issue} in ${repo}`, body: "", url };
+    },
+    async createIssue(repo) {
+      const issue = ++issues;
+      return { issue, url: `https://github.com/${repo}/issues/${issue}` };
     },
     async open(task) {
       t.github.addIssue(task.repo, { number: task.issue, title: task.title, body: task.body, labels: ["bounty"] });
@@ -388,6 +415,11 @@ async function live(): Promise<Driver> {
       if (data.state !== "open") throw new Error("That issue is closed. Paste an open one.");
       if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to run it through the studio`);
       return { title: data.title, body: data.body ?? "", url: data.html_url };
+    },
+    async createIssue(repo, title, body) {
+      if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to open issues through the studio`);
+      const { data } = await octokit.issues.create({ ...split(repo), title, body });
+      return { issue: data.number, url: data.html_url };
     },
     async open(task) {
       const r = split(task.repo);

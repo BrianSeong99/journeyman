@@ -41,7 +41,7 @@ export function claude(prompt: string, o: { cwd: string; tools: string; edit?: b
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0 && out.trim()) resolve(out.trim());
-      else reject(new Error(`claude exited with ${code}${err.trim() ? `: ${err.trim().slice(0, 300)}` : ""}`));
+      else reject(new Error(`the Claude Code CLI exited with ${code}: ${(err.trim() || out.trim() || "no output").slice(0, 300)}`));
     });
     child.stdin.end(prompt);
   });

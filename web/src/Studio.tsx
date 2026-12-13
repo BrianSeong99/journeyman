@@ -58,6 +58,8 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
   const [mode, setMode] = useState<Mode | null>(null);
   /** The task the chat is asking a reward for. */
   const [pending, setPending] = useState<Task | null>(null);
+  /** The repository the chat is waiting to hear an issue for. */
+  const [writing, setWriting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
   const fail = (err: unknown) => tell("bot", <span className="text-dot-red">{err instanceof Error ? err.message : "Something went wrong."}</span>);
 
   useEffect(() => {
-    tell("bot", "Paste a link to a GitHub issue you want done. I'll put a USDC reward on it, collect proposals from contributors, and you pay only when you merge the work.");
+    tell("bot", "Paste a link to your GitHub repository and tell me what needs doing, or paste a link to an issue that already exists. I'll put a USDC reward on it, collect proposals from contributors, and you pay only when you merge the work.");
     fetch("/studio/mode")
       .then((r) => r.json())
       .then(setMode)
@@ -117,7 +119,13 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
     tell("you", text);
     setBusy(true);
     try {
-      const task = await post<Task>("/studio/issue", { link: text });
+      const task = await post<Task & { needsText?: boolean }>("/studio/issue", writing ? { repo: writing, text } : { link: text });
+      if (task.needsText) {
+        setWriting(task.repo);
+        tell("bot", `${task.repo}, got it. What needs doing? Write it the way you'd write the issue: the first line becomes the title, anything after it the description.`);
+        return;
+      }
+      setWriting(null);
       if (task.state !== "new") {
         setOpen(id(task));
         tell("bot", `#${task.issue} is already on the board.`);
@@ -126,7 +134,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
         tell(
           "bot",
           <>
-            Found it: <b>{task.title}</b> ({task.repo} #{task.issue}). How much USDC do you want to put on it?
+            {writing ? "Opened" : "Found"} issue #{task.issue} in {task.repo}: <b>{task.title}</b>. How much USDC do you want to put on it?
           </>,
         );
       }
@@ -212,16 +220,19 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
 
         <form onSubmit={submit} className="border-t border-line p-3">
           <label className="sr-only" htmlFor="studio-input">
-            {pending ? "Reward in USDC" : "GitHub issue link"}
+            {pending ? "Reward in USDC" : writing ? "What needs doing" : "GitHub repository or issue link"}
           </label>
-          <input
+          <textarea
             id="studio-input"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) submit(e);
+            }}
             disabled={busy}
-            autoComplete="off"
-            placeholder={pending ? "Reward in USDC, for example 0.05" : "https://github.com/owner/name/issues/12"}
-            className="w-full rounded-md border border-line bg-white px-3 py-2 placeholder:text-faint disabled:bg-hover"
+            rows={writing && !pending ? 4 : 1}
+            placeholder={pending ? "Reward in USDC, for example 0.05" : writing ? "Title on the first line, details below (Shift+Enter for a new line)" : "https://github.com/owner/name"}
+            className="w-full resize-none rounded-md border border-line bg-white px-3 py-2 placeholder:text-faint disabled:bg-hover"
           />
         </form>
       </aside>
@@ -266,7 +277,7 @@ function Board(p: { live: boolean; tasks: Task[]; bounties: Bounty[]; info: Info
       <div className="flex h-full items-center justify-center px-12">
         <div className="max-w-md text-center">
           <h2 className="text-2xl font-bold tracking-[-0.01em]">Your tasks will appear here</h2>
-          <p className="mt-2 text-muted">Paste a GitHub issue in the chat. It gets a USDC reward locked in escrow, contributors send proposals, you assign one, and the reward is released when you merge their pull request.</p>
+          <p className="mt-2 text-muted">Tell the chat which repository and what needs doing. The issue gets a USDC reward locked in escrow, contributors send proposals, you assign one, and the reward is released when you merge their pull request.</p>
         </div>
       </div>
     );
