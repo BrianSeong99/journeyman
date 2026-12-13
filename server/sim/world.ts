@@ -130,7 +130,8 @@ export class World {
   balance = (who: Hex) => this.t.balanceOf(who);
 
   // ---- pull requests ----
-  async openPull(author: string, o: { body: string; files?: string[]; base?: string }) {
+  /** `changes` (new file contents by path) is what a real repository would be given; the simulated one only needs the paths. */
+  async openPull(author: string, o: { body: string; files?: string[]; base?: string; changes?: Record<string, string>; title?: string }) {
     const n = ++this.n;
     this.t.github.addPull(this.repo, { number: n, author, body: o.body, baseRef: o.base ?? "main" });
     this.t.github.files.set(`${this.repo}#${n}`, o.files ?? ["src/widget.ts", "test/widget.test.ts"]);
@@ -144,7 +145,7 @@ export class World {
     await this.hook("pull_request", { action: "edited", pull_request: { number: n } });
   }
   /** New commits on an open pull request. */
-  async pushPull(n: number, files: string[]) {
+  async pushPull(n: number, files: string[], _changes?: Record<string, string>) {
     this.t.github.files.set(`${this.repo}#${n}`, files);
     await this.hook("pull_request", { action: "synchronize", pull_request: { number: n } });
   }

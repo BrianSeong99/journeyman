@@ -21,11 +21,9 @@ export interface TaskSpec {
   changes: { file: string; fixed: string; published: string | null }[];
 }
 export const TASKS = taskList as TaskSpec[];
-export const PROJECT_DIR = "projects/hashwick";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const PROJECT = join(ROOT, PROJECT_DIR);
-const WORK = join(ROOT, ".ci-hashwick");
+export const REPO_ROOT = ROOT;
 const SOURCE_DIRS = ["src", "examples", "docs"];
 
 export interface CiResult {
@@ -51,8 +49,12 @@ export class Ci {
   readonly done = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   runs = 0;
+  private readonly work: string;
 
-  constructor() {
+  /** `dir` is the project's folder inside the repository. Each folder gets its own scratch copy. */
+  constructor(readonly dir = "projects/hashwick") {
+    const PROJECT = join(ROOT, dir);
+    const WORK = (this.work = join(ROOT, `.ci-${dir.replace(/[^a-z0-9]+/gi, "-")}`));
     rmSync(WORK, { recursive: true, force: true });
     mkdirSync(join(WORK, "test", "hidden"), { recursive: true });
     for (const file of ["package.json", "vitest.config.ts"]) cpSync(join(PROJECT, file), join(WORK, file));
@@ -69,6 +71,7 @@ export class Ci {
     const run = this.queue.then(
       () =>
         new Promise<{ failed: Set<string>; seconds: number }>((resolve, reject) => {
+          const WORK = this.work;
           for (const dir of SOURCE_DIRS) rmSync(join(WORK, dir), { recursive: true, force: true });
           for (const [path, content] of files) {
             if (path.startsWith("test/")) continue;
@@ -100,7 +103,7 @@ export class Ci {
   }
 
   /** Would the default branch plus these changes finish `task`, without breaking anything that passes today? */
-  async check(task: TaskSpec, changes: Record<string, string>): Promise<CiResult> {
+  async check(task: TaskSpec, changes: Record<string, string>, _pullRequest?: number): Promise<CiResult> {
     const files = new Map([...this.main, ...Object.entries(changes)]);
     const { failed, seconds } = await this.test(files);
     // Tests for tasks nobody has finished yet are expected to fail.

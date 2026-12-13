@@ -4,6 +4,10 @@
  * the bot can update its own comment in place and agents can find it.
  */
 
+/** Turn off to name people without notifying them, for demos whose "people" are not GitHub users. */
+export const settings = { mention: true };
+export const at = (login: string) => (settings.mention ? `@${login}` : `\`${login}\``);
+
 export const marker = (kind: string) => `<!-- journeyman:${kind} -->`;
 const when = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const join = (kind: string, lines: (string | false | undefined)[]) => [...lines.filter((l): l is string => typeof l === "string"), "", marker(kind)].join("\n");
@@ -41,7 +45,7 @@ export const funded = (o: { amount: string; fundTx: string; funder: string; dead
 
 export const claimStatus = (o: { by?: string; expiresAt?: number; expired?: string; released?: string; note?: string }) =>
   join("claim", [
-    o.by ? `**Claimed by @${o.by}** until ${when(o.expiresAt!)}.` : o.expired ? `**Open again.** The claim by @${o.expired} expired.` : o.released ? `**Open again.** @${o.released} released the claim.` : `**No active claim.**`,
+    o.by ? `**Claimed by ${at(o.by)}** until ${when(o.expiresAt!)}.` : o.expired ? `**Open again.** The claim by ${at(o.expired)} expired.` : o.released ? `**Open again.** ${at(o.released)} released the claim.` : `**No active claim.**`,
     o.by ? `A claim is a courtesy, not a lock: the reward goes to the pull request that is merged.` : undefined,
     o.note ? `` : undefined,
     o.note,
@@ -82,7 +86,7 @@ export function pullCheck(o: { tasks: CheckTask[]; wallet: string | null; submit
     problems.push("no payout wallet");
   }
   if (o.editedBy) {
-    lines.push(`- Description: last edited by @${o.editedBy}, not the author. The author must re-save it before any payout`);
+    lines.push(`- Description: last edited by ${at(o.editedBy)}, not the author. The author must re-save it before any payout`);
     problems.push("description was edited by someone else");
   }
   lines.push(o.submittedBy ? `- Submitted by: ${o.submittedBy === "agent" ? "an agent" : "a person"}` : `- Submitted by: **not stated**. Tick one box in the template`);
@@ -99,7 +103,7 @@ export const held = (o: { issue: number; reason: "no_wallet" | "edited"; editor?
     ``,
     o.reason === "no_wallet"
       ? `No payout wallet was named. The author can add \`Payout: 0xYourWallet\` to the description now and the reward is released.`
-      : `The description was last edited by @${o.editor}, not the author. The author needs to re-save the description and the reward is released.`,
+      : `The description was last edited by ${at(o.editor ?? "someone")}, not the author. The author needs to re-save the description and the reward is released.`,
   ]);
 
 export const signedRelease = (o: { issue: number; bountyId: string; worker: string; pr: number; signature: string }) =>

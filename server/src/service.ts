@@ -258,12 +258,12 @@ export class BountyService {
 
       if (active) return active.by === who ? "already_yours" : "taken";
       if ((record.claimants ?? []).includes(who)) {
-        await post({ note: `@${who}: one claim per person per issue. You can still open a pull request.` });
+        await post({ note: `${say.at(who)}: one claim per person per issue. You can still open a pull request.` });
         return "used";
       }
       const holding = this.deps.store.list().filter((b) => b.status === "funded" && this.activeClaim(b)?.by === who).length;
       if (holding >= this.maxClaims) {
-        await post({ note: `@${who}: you already hold ${holding} claims. Finish or release one first.` });
+        await post({ note: `${say.at(who)}: you already hold ${holding} claims. Finish or release one first.` });
         return "too_many";
       }
 

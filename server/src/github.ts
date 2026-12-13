@@ -47,8 +47,17 @@ function split(repo: string) {
 
 export class OctokitGitHub implements GitHubClient {
   private readonly octokit: Octokit;
-  constructor(token: string) {
+  /**
+   * `graphql: false` reads pull requests over REST only. REST does not say who last edited a
+   * description, so the "edited by someone else" hold is skipped in that mode.
+   * `login` is the account the bot posts as; without it the client asks GitHub once.
+   */
+  constructor(
+    token: string,
+    private readonly options: { graphql?: boolean; login?: string } = {},
+  ) {
     this.octokit = new Octokit({ auth: token });
+    if (options.login) this.me = Promise.resolve(options.login);
   }
 
   async getIssue(repo: string, issue: number): Promise<IssueInfo | null> {
@@ -70,6 +79,26 @@ export class OctokitGitHub implements GitHubClient {
   }
 
   async getPull(repo: string, pr: number): Promise<PullInfo | null> {
+    if (this.options.graphql === false) {
+      try {
+        const { data } = await this.octokit.pulls.get({ ...split(repo), pull_number: pr });
+        return {
+          number: data.number,
+          title: data.title,
+          body: data.body ?? "",
+          author: data.user?.login ?? "",
+          bodyEditor: null,
+          merged: data.merged,
+          closed: data.state === "closed",
+          baseRef: data.base.ref,
+          defaultBranch: data.base.repo.default_branch,
+          url: data.html_url,
+        };
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+      }
+    }
     const q = `query($owner:String!,$repo:String!,$number:Int!){
       repository(owner:$owner,name:$repo){
         defaultBranchRef{name}

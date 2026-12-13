@@ -5,12 +5,13 @@
  * Every submission is judged by a real test run, including hidden tests, and a
  * merge pays the contributor from escrow.
  */
-import { PROJECT_DIR, TASKS, type Ci, type CiResult, type TaskSpec } from "./ci.js";
+import { TASKS, type Ci, type CiResult, type TaskSpec } from "./ci.js";
+import type { Store } from "../src/store.js";
 import { prBody, type World } from "./world.js";
 
 export const PROJECT_REPO = "hashwick/hashwick";
 
-const issueBody = (t: TaskSpec) =>
+const issueBody = (t: TaskSpec, PROJECT_DIR: string) =>
   [
     `### Kind`,
     ``,
@@ -48,7 +49,11 @@ export interface Submission {
   outcome: "merged and paid" | "sent back" | "closed" | "superseded";
 }
 
-export async function playProject(w: World, ci: Ci, pace = 900, say: (line: string) => void = () => {}) {
+/** What the scenario needs from the place it runs: the simulated GitHub, or a real repository. */
+export type Stage = Pick<World, "funders" | "record" | "wallet" | "amount" | "openTask" | "fund" | "comment" | "openPull" | "pushPull" | "closePull" | "mergePull"> & { t: { store: Store } };
+
+export async function playProject(w: Stage, ci: Ci, pace = 900, say: (line: string) => void = () => {}) {
+  const PROJECT_DIR = ci.dir;
   const pause = (n = 1) => new Promise((r) => setTimeout(r, pace * n));
   const issue: Record<string, number> = {};
   const task = (id: string) => TASKS.find((t) => t.id === id)!;
@@ -71,9 +76,10 @@ export async function playProject(w: World, ci: Ci, pace = 900, say: (line: stri
     return out;
   };
   const paths = (changes: Record<string, string>) => Object.keys(changes).map((p) => `${PROJECT_DIR}/${p}`);
-  const open = (who: string, id: string, changes: Record<string, string>) => w.openPull(who, { body: prBody({ issues: [issue[id]!], wallet: w.wallet(who) }), files: paths(changes) });
-  const judge = async (id: string, changes: Record<string, string>) => {
-    const result = await ci.check(task(id), changes);
+  const open = (who: string, id: string, changes: Record<string, string>) =>
+    w.openPull(who, { body: prBody({ issues: [issue[id]!], wallet: w.wallet(who) }), files: paths(changes), changes, title: `Fix #${issue[id]}: ${task(id).title}` });
+  const judge = async (id: string, changes: Record<string, string>, pr: number) => {
+    const result = await ci.check(task(id), changes, pr);
     note(result.green ? "ci_pass" : "ci_fail", id, result.green ? "CI passed, public and hidden tests" : result.publicGreen ? "CI failed: the hidden test still breaks" : "CI failed");
     return result;
   };
@@ -102,7 +108,7 @@ export async function playProject(w: World, ci: Ci, pace = 900, say: (line: stri
     const changes = patch(id);
     const pr = await open(who, id, changes);
     await pause(0.8);
-    const result = await judge(id, changes);
+    const result = await judge(id, changes, pr);
     await pause(0.8);
     land(id, changes, result);
     await w.mergePull(pr);
@@ -112,7 +118,7 @@ export async function playProject(w: World, ci: Ci, pace = 900, say: (line: stri
 
   say("Hashwick, a small post-quantum signature library, lists twelve tasks: bugs, features, docs and examples");
   for (const t of TASKS) {
-    issue[t.id] = await w.openTask(issueBody(t), t.title);
+    issue[t.id] = await w.openTask(issueBody(t, PROJECT_DIR), t.title);
     await pause(0.3);
   }
   await pause();
@@ -140,12 +146,12 @@ export async function playProject(w: World, ci: Ci, pace = 900, say: (line: stri
   const shallow = patch("B3", (published) => `  if (signature.length === 0) return false;\n${published}`);
   const b3 = await open("halo", "B3", shallow);
   await pause(0.8);
-  record("B3", "halo", "passes only the public test", await judge("B3", shallow), "sent back");
+  record("B3", "halo", "passes only the public test", await judge("B3", shallow, b3), "sent back");
   await pause(2.5);
   const proper = patch("B3");
-  await w.pushPull(b3, paths(proper));
+  await w.pushPull(b3, paths(proper), proper);
   await pause(0.8);
-  const second = await judge("B3", proper);
+  const second = await judge("B3", proper, b3);
   await pause(0.8);
   land("B3", proper, second);
   await w.mergePull(b3);
@@ -156,7 +162,7 @@ export async function playProject(w: World, ci: Ci, pace = 900, say: (line: stri
   const half = patch("F3", () => "if (w !== 4 && w !== 16) throw");
   const f3 = await open("sable", "F3", half);
   await pause(0.8);
-  record("F3", "sable", "half of the feature", await judge("F3", half), "closed");
+  record("F3", "sable", "half of the feature", await judge("F3", half, f3), "closed");
   await pause(2);
   await w.closePull(f3);
   await pause(1);
@@ -179,7 +185,7 @@ export async function playProject(w: World, ci: Ci, pace = 900, say: (line: stri
   await pause(0.5);
   await open("rook", "D2", d2);
   await pause(0.8);
-  const d2Result = await judge("D2", d2);
+  const d2Result = await judge("D2", d2, first);
   await pause(0.8);
   land("D2", d2, d2Result);
   await w.mergePull(first);
