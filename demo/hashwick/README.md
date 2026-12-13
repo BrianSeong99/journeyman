@@ -9,7 +9,7 @@ Hash-based signatures in a few hundred lines of TypeScript: Lamport, Winternitz 
 ```ts
 import { wots } from "hashwick";
 
-const key = wots.generateKey();
+const key = wots.keygen();
 const signature = wots.sign(key, "pay 5 USDC to alice");
 
 if (!wots.verify(key.public, "pay 5 USDC to alice", signature)) throw new Error("should verify");
@@ -33,7 +33,7 @@ The price of resting on hashes alone is size. For comparison, an ECDSA signature
 
 | Scheme | Signature bytes |
 | --- | --- |
-| Lamport | 8,192 |
+| Lamport | 4,096 |
 | WOTS, w = 4 | 4,256 |
 | WOTS, w = 16 | 2,144 |
 | WOTS, w = 256 | 1,088 |
