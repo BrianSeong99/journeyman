@@ -1,0 +1,37 @@
+name: Demo project CI
+
+# Judges pull requests against demo/hashwick, the project the live Journeyman demo pays for.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: ["demo/hashwick/**"]
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  judge:
+    name: task check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the test runner
+        run: npm install --no-save --no-audit --no-fund vitest@5.1.2
+      - name: Judge the pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        # The judge itself comes from the base branch too.
+        run: node base/demo/hashwick/ci/judge.mjs "$PWD/base/demo/hashwick" "$PWD/head/demo/hashwick" "$PWD/node_modules/.bin/vitest"

@@ -1,0 +1,7 @@
+{
+  "name": "hashwick",
+  "private": true,
+  "type": "module",
+  "description": "Hash-based signatures for teaching. A demo target for Journeyman's task board; not audited.",
+  "scripts": { "test": "vitest run" }
+}

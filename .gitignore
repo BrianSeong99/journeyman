@@ -16,3 +16,6 @@ dist-demo/
 .ci-hashwick/
 projects/hashwick/test/hidden/
 projects/hashwick/.vitest/
+demo/hashwick/test/hidden/
+demo/hashwick/.vitest/
+demo/hashwick/.result.json
