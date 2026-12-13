@@ -14,6 +14,7 @@ A real run on this repository, sped up four times. A sponsor funds twelve tasks 
 
 | Guide | What runs | What you need |
 | --- | --- | --- |
+| [The studio](tutorial/examples/README.md) | Describe a project in a chat and get funded tasks on a board. `npm run studio`. | Node 22 and Foundry. No keys, no accounts. |
 | [On your laptop](docs/run-locally.md) | The whole flow on a local chain with a simulated GitHub. Twelve tasks, real test runs, the office in your browser. | Node 22 and Foundry. No keys, no accounts. |
 | [On Arc testnet](docs/run-on-testnet.md) | Your own escrow and server against a real repository, with payments settled by Circle. | Testnet USDC from the faucet, a GitHub token, a public URL for the webhook. |
 

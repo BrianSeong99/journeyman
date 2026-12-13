@@ -4,7 +4,7 @@ import { Office as Engine, trim, type Label } from "./office/engine";
 import { KINDS, bodyColor } from "./office/layout";
 
 /** The office: a pixel canvas for the room, with crisp text laid over it. */
-export function Office({ bounties, events, info, error }: { bounties: Bounty[]; events: LedgerEvent[]; info: Info; error: string | null }) {
+export function Office({ bounties, events, info, error, embedded = false }: { bounties: Bounty[]; events: LedgerEvent[]; info: Info; error: string | null; embedded?: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
@@ -109,8 +109,8 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
       <header className="office-panel office-title">
         <h1>Journeyman</h1>
         <p>Open-source tasks, paid on merge</p>
-        <a href="#board">Open the board</a>
-        <span> · {network || "Arc"}</span>
+        {!embedded && <a href="#board">Open the board</a>}
+        <span>{embedded ? "" : " · "}{network || "Arc"}</span>
       <ul className="office-legend" aria-label="Ticket colours">
           {Object.values(KINDS).map((k) => (
             <li key={k.name}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LayoutGroup } from "motion/react";
 import { Office } from "./Office";
+import { Studio } from "./Studio";
 import { useBoard, type Bounty, type BountyStatus } from "./api";
 import { Ledger } from "./Ledger";
 import { Ticket } from "./Ticket";
@@ -24,7 +25,7 @@ const sum = (list: Bounty[]) => list.reduce((total, b) => total + Number(b.amoun
 const usdc = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 function useView() {
-  const read = () => (location.hash === "#board" ? "board" : "office");
+  const read = () => (location.hash === "#board" ? "board" : location.hash === "#studio" ? "studio" : "office");
   const [view, setView] = useState(read);
   useEffect(() => {
     const on = () => setView(read());
@@ -37,6 +38,7 @@ function useView() {
 export function App() {
   const { bounties, events, info, error } = useBoard();
   const view = useView();
+  if (view === "studio") return <Studio bounties={bounties} events={events} info={info} error={error} />;
   if (view === "office") return <Office bounties={bounties} events={events} info={info} error={error} />;
   const by = (status: BountyStatus) => bounties.filter((b) => b.status === status);
   const network = info.network === "eip155:5042002" ? "Arc testnet" : info.network === "eip155:31337" ? "Local chain" : (info.network ?? "…");

@@ -2,6 +2,10 @@
 
 Eight steps, each one a prompt you paste into a coding agent. By the end, an issue on your own repository carries a USDC reward on Arc, and anyone, person or agent, who gets a fix merged is paid without ever creating an account with you.
 
+## In a hurry?
+
+Run `npm run studio` and open the page. You describe a project in a chat, it becomes funded tasks, and you watch them get paid. [Try the studio](examples/README.md), then come back here to learn how each part works.
+
 ## How to use it
 
 Open this repository in a coding agent (Claude Code, Codex, Cursor, or similar) and paste each step's prompt in order. Every step also shows the commands under the hood, so you can run it by hand and see exactly what the agent did.

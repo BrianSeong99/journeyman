@@ -22,7 +22,8 @@
     "live": "tsx scripts/run-github.ts",
     "apps": "tsx scripts/create-apps.ts",
     "sandbox": "tsx scripts/sandbox.ts",
-    "adopt": "tsx scripts/adopt.ts"
+    "adopt": "tsx scripts/adopt.ts",
+    "studio": "tsx scripts/studio.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
