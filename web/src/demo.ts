@@ -45,7 +45,7 @@ export function playDemo(onChange: (bounties: Bounty[], events: LedgerEvent[]) =
         onChange([...bounties.values()], events);
         tick();
       },
-      Math.min(4000, Math.max(60, frame.dt)) / speed,
+      Math.min(1500, Math.max(60, frame.dt)) / speed,
     );
   };
   timer = setTimeout(tick, 1200);

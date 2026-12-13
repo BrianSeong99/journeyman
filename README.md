@@ -64,6 +64,23 @@ The page is a pixel office driven by the server's live feed; `#board` shows the 
 
 What is real and what is not: the server, the escrow, the funding call, the library and its tests are real. GitHub is simulated, the chain is local, and the contributors are scripted from an answer key in `server/sim/tasks.json`; no model is writing the code.
 
+## The same run on GitHub and Arc testnet
+
+The scenario above has also been played for real, on this repository: [the twelve issues](https://github.com/BrianSeong99/journeyman/issues?q=label%3Ademo+is%3Aissue) and [fifteen pull requests](https://github.com/BrianSeong99/journeyman/pulls?q=is%3Apr+head%3Ademo%2F) labelled `demo` are that run.
+
+| | |
+| --- | --- |
+| Tasks | 12 issues against `demo/hashwick`, each funded through x402 and settled by Circle's facilitator on Arc testnet |
+| Judge | GitHub Actions (`.github/workflows/demo-hashwick.yml`): 14 runs, about 15 seconds each. It tests the pull request with the base branch's tests, so a pull request cannot change what it is judged by |
+| Merged and paid | 12 pull requests, 0.00196 USDC from escrow to eight wallets |
+| Turned away | A fix that only passed the public test (sent back, then completed), half a feature, a pull request that edited the test, and a duplicate |
+| Cost | The server spent 0.057 USDC on gas to lock and release 0.00196 USDC of rewards |
+| Result | `demo/hashwick` on `main` now passes all its tests; the escrow's balance is unchanged from before the run |
+
+Every transaction and link is in `benchmarks/github-run.json`. To repeat it on another repository: `server/scripts/run-github.ts`.
+
+What that run does not show. All issues, comments and pull requests were created by one account, so the eight contributors exist as names, branches and payout wallets, not as GitHub users. The contributors were scripted from the answer key. And the runner told the server about each event itself instead of GitHub calling a webhook; the server then read the real state back from GitHub's API before acting, as it does for a webhook.
+
 ## Run it on Arc testnet
 
 1. Make two fresh keys: one for the server wallet (`payTo`), one for the attester. Fund the server wallet with testnet USDC from [faucet.circle.com](https://faucet.circle.com) for gas.
@@ -96,6 +113,7 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | `web/` | Pixel office and job board, both driven by the server's live feed | React, Vite, Tailwind, Motion, canvas |
 | `server/sim/` | Simulated GitHub, the 21 rule situations, the open-source project scenario and its CI | TypeScript |
 | `projects/hashwick/` | The demo project: a small hash-based signature library published with twelve open tasks, public and hidden tests | TypeScript, Vitest |
+| `demo/hashwick/` | The live copy of that project. Its twelve tasks were done through real pull requests on this repository | TypeScript, Vitest |
 
 ## Design decisions and trade-offs
 
@@ -126,6 +144,7 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | Server flow on a local chain | 53 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
 | The workflow rules under load | `npm run sim`: 21 situations from `CONTRIBUTING.md` (races, abandoned claims, rewritten payout lines, out-of-scope pull requests, forged webhooks and more) run concurrently against the real server on a local chain, then every unit of money is traced. 400 stories on each of three seeds | Pass |
 | The demo project | `server/test/project.test.ts`: as published exactly the 12 open tasks' tests fail; after the simulated project runs, all pass, 12 pull requests are paid, 4 bad submissions earn nothing, nothing is merged on a red run, escrow ends empty | Pass |
+| A real repository and Arc testnet together | `server/scripts/run-github.ts` on this repository: 12 real issues, 15 pull requests, GitHub Actions as judge, Circle settlement, 12 payouts. GitHub's verdict matched the local test run on all 14 judged submissions | Pass |
 | The smallest reward on Arc testnet | `harness/testnet-unit.ts`: a 0.00001 USDC task funded through Circle's facilitator and paid out | Pass |
 | Same flow on forks of Arc testnet and mainnet | `make test-fork` | Pass |
 | Buyer signature against real USDC on Arc | `make check-live` simulates the real `transferWithAuthorization` on both networks | Accepted |

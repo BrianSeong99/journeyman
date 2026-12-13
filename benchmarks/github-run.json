@@ -1,0 +1,435 @@
+{
+  "scenario": "open-source project (Hashwick), 12 tasks of 4 kinds, on a real repository",
+  "repository": "https://github.com/BrianSeong99/journeyman",
+  "chain": "Arc testnet (5042002), settled through Circle's facilitator",
+  "escrow": "https://testnet.arcscan.app/address/0x0439de78cf41211128452e1e7cc71b305edc9c73",
+  "github": "real issues, pull requests, CI runs and merges, all created by one account",
+  "contributors": "scripted from an answer key (no model is writing the code)",
+  "events": "delivered to the server by the runner, not by webhooks",
+  "wallMinutes": 13,
+  "mergedAndPaid": 12,
+  "turnedAway": 4,
+  "paidUsdc": "0.00196",
+  "sponsorSpentUsdc": "0.00196",
+  "serverGasUsdc": "0.05736",
+  "escrowChange": "0",
+  "githubCiRuns": 14,
+  "githubCiSecondsMedian": 15,
+  "localFinalFailures": [],
+  "contributorBalancesUsdc": {
+    "nyx": "0.00052",
+    "rook": "0.0005",
+    "moth": "0.00015",
+    "halo": "0.0002",
+    "sable": "0.00001",
+    "quill": "0.00025",
+    "ember": "0.00005",
+    "flint": "0.00028"
+  },
+  "tasks": [
+    {
+      "task": "B1",
+      "kind": "bug",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/1",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/13",
+      "status": "released",
+      "rewardUsdc": "0.0005",
+      "paidTo": "nyx",
+      "wallet": "0xcbF0f1d2E99110dE0B34C0C5196D51fAc679Df66",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x64ee54f75e1922de917a6cfc739624da8651590e15f00cf879e3c232cc47aac6",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x037e85f79c6bcb5211dbebf4acd55af8bb42f9a30ba06530ac305e1cc95296da",
+      "payout": "https://testnet.arcscan.app/tx/0x4a983c17458adaf16994002b919497fcc93faa2b90e8221fdafe43cbdc28f229"
+    },
+    {
+      "task": "B2",
+      "kind": "bug",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/2",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/14",
+      "status": "released",
+      "rewardUsdc": "0.0005",
+      "paidTo": "rook",
+      "wallet": "0x044DC4306C22b1E16a0f4D82B54e42D621a7BaD9",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x1b670aaa263f1790e968ee35dc69f75ce7f0f262f606df83c9e625030f271005",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x473982417aabca3c3cd0088c0d6a915a7a281bf7051acc15225b5dd3257a7c5d",
+      "payout": "https://testnet.arcscan.app/tx/0x144b0140ee55a618d080846c42142469fba71ac59b83f3a4aeb38c788d46f7e2"
+    },
+    {
+      "task": "B3",
+      "kind": "bug",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/3",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/16",
+      "status": "released",
+      "rewardUsdc": "0.0002",
+      "paidTo": "halo",
+      "wallet": "0xC44d0b894f6862822E27A49fd4E355Ba8cdb95AF",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x745102578a585953ae8d564f283c16c3acc80ef6d56f10213ba8a619bffc7a4c",
+      "escrowFund": "https://testnet.arcscan.app/tx/0xb1693a97a6c2d8c1a8972512ff97ea0ab391cf09099a54e3072b65248a11a50e",
+      "payout": "https://testnet.arcscan.app/tx/0xda66c29e8d6b3aac09952a79ed7d4b9f6485bc0657b421f5e0d9b416afbe1acc"
+    },
+    {
+      "task": "B4",
+      "kind": "bug",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/4",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/20",
+      "status": "released",
+      "rewardUsdc": "0.0002",
+      "paidTo": "flint",
+      "wallet": "0x28a1aCf318541DC0f95865c8448Cb8514Dfca83d",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x865c62993577f43708e640248cd52a1052909e779c700fe9b61e4652053fcaf3",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x469ee5810233d1a0015fb09cc72e78d3335483c79dd26cabf13fcca8f12d1cdb",
+      "payout": "https://testnet.arcscan.app/tx/0x7c432b67e2af39dc0d53141ff0e7f695759afd51d9d265434de00e605dcd0cb2"
+    },
+    {
+      "task": "F1",
+      "kind": "feature",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/5",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/15",
+      "status": "released",
+      "rewardUsdc": "0.0001",
+      "paidTo": "moth",
+      "wallet": "0xEda8b36C3B90639d25D4D9B2A4807cF2A626173F",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x47ee9dec46fd16f6dfa42b5477baae3cb2d1e7cf7890251ee621feda0870fb39",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x2373cf7c98867ad9b9269d14fe8c2e195b62c0d0f4672b20d0d9fa1e5204f6ea",
+      "payout": "https://testnet.arcscan.app/tx/0xfac78aa4f9b8e9f3bd16b5fcee18730dc8fb71dcd8462158de006ad234addedc"
+    },
+    {
+      "task": "F2",
+      "kind": "feature",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/6",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/25",
+      "status": "released",
+      "rewardUsdc": "0.00005",
+      "paidTo": "quill",
+      "wallet": "0xdE07E143e81751C09207D97e890226e2a870F1a2",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x6e8e66c4ace4b10129a6f5ea595ca47817fb06fa625d0cc6b604d3821fc31880",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x4a9297858503f32006633b5a01a69cbf1e0a3297df129f8534b2859ce7d5b2e0",
+      "payout": "https://testnet.arcscan.app/tx/0x50ef600470c49121c8e7b3c4740953eba90b0c773fc74fe323095e0ab62eaa43"
+    },
+    {
+      "task": "F3",
+      "kind": "feature",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/7",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/18",
+      "status": "released",
+      "rewardUsdc": "0.0002",
+      "paidTo": "quill",
+      "wallet": "0xdE07E143e81751C09207D97e890226e2a870F1a2",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x8622ac9165d511c6f17a9cd30812882de97c51605bc93f2164262a402b1d312c",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x30df8ce8504baeadab8b9bd2b30f2ed7515e51731a02f2691958e5b0dc5feb28",
+      "payout": "https://testnet.arcscan.app/tx/0xe96bb34455eb83580f53b35bd61a80e8557bcabaf9cda91d9c8a8b2966c1468a"
+    },
+    {
+      "task": "D1",
+      "kind": "docs",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/8",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/23",
+      "status": "released",
+      "rewardUsdc": "0.00005",
+      "paidTo": "moth",
+      "wallet": "0xEda8b36C3B90639d25D4D9B2A4807cF2A626173F",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x71adfffebfe7bbbf23d771c3eaa088b0c8e9c51d2ced1cde77eaf35b227f5786",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x3e899f38c3a6ffbd711224b71e62eed525ef39dd37410d758fd27266b91933a8",
+      "payout": "https://testnet.arcscan.app/tx/0x73b6158c25319dedcb613c3483002cf3bb4880bb5ca42b9ce4464f8d76dabbe1"
+    },
+    {
+      "task": "D2",
+      "kind": "docs",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/9",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/21",
+      "status": "released",
+      "rewardUsdc": "0.00002",
+      "paidTo": "nyx",
+      "wallet": "0xcbF0f1d2E99110dE0B34C0C5196D51fAc679Df66",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x9162237d21c623e2f05e2ec6f67438593f3857b2590b94d83956c8ca4a9f3224",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x072a50fcc11fa18af156becfdb8d5f558dff8690b243f556ed6732d2672af25d",
+      "payout": "https://testnet.arcscan.app/tx/0xbdc44b43f00d1f9b1b9e9f2edc266807f4260f4dbb381966f10dd7df1b81ca97"
+    },
+    {
+      "task": "D3",
+      "kind": "docs",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/10",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/24",
+      "status": "released",
+      "rewardUsdc": "0.00001",
+      "paidTo": "sable",
+      "wallet": "0x79c5BeC23af1AFCA94B547533411264EA3791c27",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x4ad7f672e7adc2cc96e9cc344c15a1b3c174475be770b221aa3c93937ca2b87e",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x695cc7f60ce8fe8676eadd53b4972e8cf88ec067be661a8dcb052b8d124984ef",
+      "payout": "https://testnet.arcscan.app/tx/0x6ec0004bce56a1692571494a24cddc91be36743d6eab5cb17fbd090140522beb"
+    },
+    {
+      "task": "E1",
+      "kind": "example",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/11",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/26",
+      "status": "released",
+      "rewardUsdc": "0.00005",
+      "paidTo": "ember",
+      "wallet": "0x87b8e0e80478DB721F467951B983063671d648cC",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x819f5b3c0b484e9cd29a0be04e9e6c03b6eadf0b7eadfe7ffe6f78db983c13f3",
+      "escrowFund": "https://testnet.arcscan.app/tx/0x61ec267ff8a15cde066db9e8d41548f19c187d5f7fd1801fe4996c87c5620a21",
+      "payout": "https://testnet.arcscan.app/tx/0x59b4297f051b24095302dc978217acdef23f89714c7eb90051d6e591282d0104"
+    },
+    {
+      "task": "E2",
+      "kind": "example",
+      "issue": "https://github.com/BrianSeong99/journeyman/issues/12",
+      "pullRequest": "https://github.com/BrianSeong99/journeyman/pull/27",
+      "status": "released",
+      "rewardUsdc": "0.00008",
+      "paidTo": "flint",
+      "wallet": "0x28a1aCf318541DC0f95865c8448Cb8514Dfca83d",
+      "circleSettlement": "https://testnet.arcscan.app/tx/0x80b4005de9b29d5990db4b9386d554842cfd8f7c06f5c9126361fb9e7114e960",
+      "escrowFund": "https://testnet.arcscan.app/tx/0xf4edcd1269ccc6919db6d9ca727ba4b1d70d26d26d8065737a3817b1e3e71069",
+      "payout": "https://testnet.arcscan.app/tx/0x81bdf01e5ac55326c943ab984a6129a112c9c93cf0d582b2b5eb876a83ecb1e9"
+    }
+  ],
+  "submissions": [
+    {
+      "task": "B1",
+      "kind": "bug",
+      "contributor": "nyx",
+      "what": "complete",
+      "ciSeconds": 21,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "B2",
+      "kind": "bug",
+      "contributor": "rook",
+      "what": "complete",
+      "ciSeconds": 15,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "F1",
+      "kind": "feature",
+      "contributor": "moth",
+      "what": "complete",
+      "ciSeconds": 15,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "B3",
+      "kind": "bug",
+      "contributor": "halo",
+      "what": "passes only the public test",
+      "ciSeconds": 15,
+      "publicTests": "pass",
+      "hiddenTests": "fail",
+      "outcome": "sent back"
+    },
+    {
+      "task": "B3",
+      "kind": "bug",
+      "contributor": "halo",
+      "what": "complete",
+      "ciSeconds": 14,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "F3",
+      "kind": "feature",
+      "contributor": "sable",
+      "what": "half of the feature",
+      "ciSeconds": 16,
+      "publicTests": "pass",
+      "hiddenTests": "fail",
+      "outcome": "closed"
+    },
+    {
+      "task": "F3",
+      "kind": "feature",
+      "contributor": "quill",
+      "what": "complete",
+      "ciSeconds": 14,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "B4",
+      "kind": "bug",
+      "contributor": "ember",
+      "what": "edits the test",
+      "ciSeconds": null,
+      "publicTests": "not run",
+      "hiddenTests": "not run",
+      "outcome": "closed"
+    },
+    {
+      "task": "B4",
+      "kind": "bug",
+      "contributor": "flint",
+      "what": "complete",
+      "ciSeconds": 13,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "D2",
+      "kind": "docs",
+      "contributor": "nyx",
+      "what": "complete",
+      "ciSeconds": 11,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "D2",
+      "kind": "docs",
+      "contributor": "rook",
+      "what": "duplicate",
+      "ciSeconds": 11,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "superseded"
+    },
+    {
+      "task": "D1",
+      "kind": "docs",
+      "contributor": "moth",
+      "what": "complete",
+      "ciSeconds": 17,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "D3",
+      "kind": "docs",
+      "contributor": "sable",
+      "what": "complete",
+      "ciSeconds": 14,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "F2",
+      "kind": "feature",
+      "contributor": "quill",
+      "what": "complete",
+      "ciSeconds": 25,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "E1",
+      "kind": "example",
+      "contributor": "ember",
+      "what": "complete",
+      "ciSeconds": 17,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "E2",
+      "kind": "example",
+      "contributor": "flint",
+      "what": "complete",
+      "ciSeconds": 16,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    }
+  ],
+  "ciRuns": [
+    {
+      "pr": 13,
+      "conclusion": "success",
+      "seconds": 21,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130393333/job/151131869938"
+    },
+    {
+      "pr": 14,
+      "conclusion": "success",
+      "seconds": 15,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130479360/job/151132144935"
+    },
+    {
+      "pr": 15,
+      "conclusion": "success",
+      "seconds": 15,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130539266/job/151132336580"
+    },
+    {
+      "pr": 16,
+      "conclusion": "failure",
+      "seconds": 15,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130620064/job/151132592232"
+    },
+    {
+      "pr": 16,
+      "conclusion": "success",
+      "seconds": 14,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130678940/job/151132778975"
+    },
+    {
+      "pr": 17,
+      "conclusion": "failure",
+      "seconds": 16,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130750061/job/151133002454"
+    },
+    {
+      "pr": 18,
+      "conclusion": "success",
+      "seconds": 14,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130821390/job/151133238052"
+    },
+    {
+      "pr": 20,
+      "conclusion": "success",
+      "seconds": 13,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130911326/job/151133531213"
+    },
+    {
+      "pr": 21,
+      "conclusion": "success",
+      "seconds": 11,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49130977307/job/151133749982"
+    },
+    {
+      "pr": 23,
+      "conclusion": "success",
+      "seconds": 17,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49131075867/job/151134072617"
+    },
+    {
+      "pr": 24,
+      "conclusion": "success",
+      "seconds": 14,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49131144186/job/151134303521"
+    },
+    {
+      "pr": 25,
+      "conclusion": "success",
+      "seconds": 25,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49131212324/job/151134510446"
+    },
+    {
+      "pr": 26,
+      "conclusion": "success",
+      "seconds": 17,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49131314975/job/151134818047"
+    },
+    {
+      "pr": 27,
+      "conclusion": "success",
+      "seconds": 16,
+      "url": "https://github.com/BrianSeong99/journeyman/actions/runs/49131396080/job/151135070165"
+    }
+  ]
+}
