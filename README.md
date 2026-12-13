@@ -27,28 +27,15 @@ npm run studio          # then open http://localhost:8787/#studio
 4. **Work.** The contributor opens a pull request with `Fixes #N` and `Payout: 0x…` in the description.
 5. **Pay.** You merge. The server confirms the merge with GitHub, signs a release, and the contract pays the wallet named in the pull request. If the issue is closed instead, the sponsor is refunded.
 
-## Choose how to run it
+## Go further
 
-| Guide | What runs | What you need |
-| --- | --- | --- |
-| [The studio, local](tutorial/examples/README.md) | The whole flow in your browser on a local chain. GitHub is a stand-in and proposals are scripted. | Node 22 and Foundry |
-| [The studio, live](tutorial/examples/README.md#live-mode) | Real issues, comments and pull requests on your repository, USDC on Arc testnet, and a model writing the proposals and the change. | Also the GitHub CLI, testnet keys and the Claude Code CLI |
-| [The tutorial](tutorial/README.md) | Eight steps, each a prompt for a coding agent: see the 402, fund, get paid on merge, then set it up on your own repository. | Node 22 and Foundry |
-| [Self-host on Arc testnet](docs/run-on-testnet.md) | Your own escrow and server behind a GitHub webhook. | Testnet USDC, a GitHub token, a public URL |
-| [The twelve-task project demo](docs/run-locally.md) | A scripted project board in the pixel office: twelve tasks, real test runs, four submissions turned away. | Node 22 and Foundry |
+- [The tutorial](tutorial/README.md): four steps from the local studio to paid pull requests on your own repository, on Arc testnet.
+- [Self-host on Arc testnet](docs/run-on-testnet.md): the server on its own, behind a GitHub webhook.
+- [The twelve-task project demo](docs/run-locally.md): a scripted board in the pixel office, with real test runs and submissions turned away.
 
 ## Work on a task
 
-Everything a contributor does happens on GitHub.
-
-| You write | Where | What happens |
-| --- | --- | --- |
-| A proposal | A comment on a funded issue | The maintainer reads it and may assign you the task |
-| `/claim` | A comment on the issue | Holds the task for 24 hours |
-| `Fixes #12` | The pull request description | Links your work to the task |
-| `Payout: 0x…` | The pull request description | Names the wallet that is paid on merge |
-
-The bot answers with a task check on the pull request: funded or not, wallet named or not. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [AGENTS](AGENTS.md).
+Comment a proposal on a funded issue; once assigned, comment `/claim`, then open a pull request with `Fixes #12` and `Payout: 0x…` in the description. The merge pays that wallet. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [AGENTS](AGENTS.md).
 
 ## Read more
 

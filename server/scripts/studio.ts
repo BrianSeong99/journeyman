@@ -575,9 +575,15 @@ async function live(): Promise<Driver> {
   const EXPLORER = "https://testnet.arcscan.app";
   const CHAIN_ID = 5042002;
   const USDC = "0x3600000000000000000000000000000000000000" as const;
-  const escrowAddress = (process.env.ESCROW_ADDRESS ?? "0x0439de78cf41211128452e1e7cc71b305edc9c73") as Hex;
+  const escrowAddress = (process.env.ESCROW_ADDRESS ?? keys.escrow ?? "0x0439de78cf41211128452e1e7cc71b305edc9c73") as Hex;
   const acct = { server: privateKeyToAccount(keys.deployer_server!), attester: privateKeyToAccount(keys.attester!), sponsor: privateKeyToAccount(keys.requester!) };
   const { publicClient, wallet } = makeClients(chainFor(CHAIN_ID, RPC, EXPLORER), acct.server);
+  // An escrow only pays out against its own attester's signature. Funding someone else's would lock the money.
+  const escrowAttester = await publicClient.readContract({ address: escrowAddress, abi: [{ type: "function", name: "attester", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }] as const, functionName: "attester" }).catch(() => null);
+  if (escrowAttester?.toLowerCase() !== acct.attester.address.toLowerCase()) {
+    console.error(`The escrow at ${escrowAddress} does not belong to your attester key, so it could not pay out.\nDeploy your own: npm run keys -- --deploy`);
+    process.exit(1);
+  }
   const escrow = new Escrow(publicClient, wallet, escrowAddress, USDC);
   // Kept on disk, so a restart does not forget which issues are funded.
   const store = new Store(process.env.STUDIO_DATA ?? join(here, "data", "studio-live.json"));

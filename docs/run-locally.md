@@ -40,5 +40,6 @@ The server, the escrow contract, the funding call, the library and its test runs
 | `make test` | 30 contract tests and 55 server tests |
 | `npm run sim` | 21 rule situations run at once against the real server, then every unit of money is traced |
 | `make demo` | A shorter story: three issues, two paid, one refunded |
+| `npm run sandbox` | The same system driven one command at a time from a second terminal (the commands are listed at the top of [server/scripts/sandbox.ts](../server/scripts/sandbox.ts)), to see each 402, comment and balance by hand |
 
 The scenario is [server/sim/project.ts](../server/sim/project.ts) and the judge is [server/sim/ci.ts](../server/sim/ci.ts).

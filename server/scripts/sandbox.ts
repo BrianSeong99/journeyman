@@ -1,5 +1,5 @@
 /**
- * A sandbox for the tutorial: the real server and contract on a local chain, with a
+ * A sandbox: the real server and contract on a local chain, with a
  * stand-in GitHub you drive from a second terminal. Nothing leaves your machine.
  *
  *   npm run sandbox                       start it (leave it running); board on http://localhost:8787
