@@ -8,7 +8,7 @@ A journeyman was a trained craftsman who went from town to town, took whatever j
 
 <img src="media/studio.gif" width="820" alt="The Journeyman studio: a chat on the left takes a repository and an issue and funds it; on the right three contributors' proposals arrive, one is assigned, a pull request appears, and merging it pays the reward">
 
-The studio, in local mode: describe an issue, fund it with one x402 call, read three proposals, assign one, merge, paid. The same flow has run for real on this repository with a model doing the work: [issue #78](https://github.com/BrianSeong99/journeyman/issues/78), [pull request #79](https://github.com/BrianSeong99/journeyman/pull/79), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x2b4be4da3e85ee2fcb02f0b0c1589ede6aa3050df656670db2bfdcabc4ae0565). The details are in [the live runs](docs/live-run.md).
+The studio, in local mode: describe an issue, fund it with one x402 call, read three proposals, assign one, merge, paid. The same flow has run for real on this repository with a model doing the work: a code change in [issue #80](https://github.com/BrianSeong99/journeyman/issues/80), [pull request #81](https://github.com/BrianSeong99/journeyman/pull/81), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x4905bd2543edcbc3b60ae8deeffb4c911c4fe737e415c05003732a164febe7eb). The details are in [the live runs](docs/live-run.md).
 
 ## Try it
 

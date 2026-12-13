@@ -1,12 +1,12 @@
 # The live runs on this repository
 
-Two things have run for real here, on GitHub and on Arc testnet with payments settled by Circle's x402 facilitator: one task taken through the studio with a model doing the work, and a scripted project of twelve tasks.
+Two things have run for real here, on GitHub and on Arc testnet with payments settled by Circle's x402 facilitator: two tasks taken through the studio with a model doing the work, and a scripted project of twelve tasks.
 
 The escrow both used: [`0x0439de78cf41211128452e1e7cc71b305edc9c73`](https://testnet.arcscan.app/address/0x0439de78cf41211128452e1e7cc71b305edc9c73).
 
-## One task through the studio
+## Two tasks through the studio
 
-Run with `npm run studio -- --live`. Each identity is a separate GitHub account or App, and a model wrote the proposals and the change through the Claude Code CLI.
+Run with `npm run studio -- --live`. Each identity is a separate GitHub account or App, and a model wrote the proposals and the change through the Claude Code CLI. The first task was a documentation change:
 
 | Step | What happened | Where to look |
 | --- | --- | --- |
@@ -19,9 +19,18 @@ Run with `npm run studio -- --live`. Each identity is a separate GitHub account 
 
 After the run the escrow held nothing for this task and the contributor's wallet held the reward.
 
-### What that run does not show
+The second task was a code change, taken through the same steps:
 
-- The task was a documentation change. A model changing source code correctly through the studio has not been shown, and in this setup the model can read and edit files but cannot run tests.
+| Step | What happened | Where to look |
+| --- | --- | --- |
+| Issue | "Sandbox status should print the escrow contract address" | [Issue #80](https://github.com/BrianSeong99/journeyman/issues/80) |
+| Fund | 0.05 USDC locked in escrow | [Escrow transaction](https://testnet.arcscan.app/tx/0x7f39f3980a925647a5f6544e60bb3e5a75d4beefa83bcf248114f91af1b31285) |
+| Work | The assigned contributor changed `server/scripts/sandbox.ts` (two lines added, one removed) | [Pull request #81](https://github.com/BrianSeong99/journeyman/pull/81) |
+| Pay | Merged after the branch was type-checked and `npm run sandbox -- status` was run against it; 0.05 USDC left escrow | [Payout transaction](https://testnet.arcscan.app/tx/0x4905bd2543edcbc3b60ae8deeffb4c911c4fe737e415c05003732a164febe7eb) |
+
+### What these runs do not show
+
+- In this setup the model can read and edit files but cannot run tests, so the check before merging was done by the reviewer. The code change was small.
 - The three contributors are ones this project wrote. The task was on the open feed (`GET /api/tasks`), but no outside agent picked it up.
 - The studio told the server about each event itself, instead of GitHub calling a webhook. The server then read the real state back from GitHub's API before acting, as it does for a webhook.
 - Assignment is enforced by the studio. The contract pays whichever pull request is merged.
