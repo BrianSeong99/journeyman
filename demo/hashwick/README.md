@@ -9,7 +9,7 @@ Hash-based signatures in a few hundred lines of TypeScript: Lamport, Winternitz 
 ```ts
 import { wots } from "hashwick";
 
-const key = wots.keygen();
+const key = wots.generateKey();
 const signature = wots.sign(key, "pay 5 USDC to alice");
 
 if (!wots.verify(key.public, "pay 5 USDC to alice", signature)) throw new Error("should verify");
