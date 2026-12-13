@@ -1,0 +1,14 @@
+{
+  "name": "journeyman",
+  "private": true,
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "test": "npm run test:contracts && npm run test:server",
+    "test:contracts": "cd contracts && forge test",
+    "test:server": "cd contracts && forge build && cd ../server && npm run typecheck && npm test",
+    "build:web": "npm run build --workspace web",
+    "dev:server": "npm run dev --workspace server",
+    "dev:web": "npm run dev --workspace web",
+    "demo:local": "cd contracts && forge build && cd .. && npm run build:web && npm run demo:local --workspace server"
+  }
+}

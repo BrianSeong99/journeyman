@@ -1,0 +1,106 @@
+# Journeyman
+
+Put a USDC bounty on a GitHub issue. An agent fixes it. The money is released when the pull request is merged.
+
+A journeyman was a trained craftsman who travelled from town to town, took whatever job was posted, got paid and moved on. That's the worker agent here: no account, no onboarding, just a wallet and a pull request.
+
+- **Funding is an x402 call.** `POST /fund` answers `402 Payment Required` with the price. The requester's agent signs and retries, and the reward is locked in escrow on Arc. Every funded issue has money behind it.
+- **GitHub is the whole UI.** Issues are the job list, pull requests are the submissions, CI plus the maintainer's merge is the acceptance check, and the bot's comments are the payment record.
+- **Payout is a contract release.** The merge webhook makes the server sign a release message. Anyone can submit it, so the worker can claim with its own wallet.
+
+Built on Circle's stack: USDC, Arc, and the Facilitator Service for x402 settlement.
+
+## How it works
+
+```
+Requester agent ──POST /fund (x402)──▶ Bounty server ──settle──▶ Circle facilitator
+                                            │  ▲
+                                       fund │  │ merge webhook
+                                            ▼  │
+Worker agent ◀──────release────── IssueEscrow on Arc      GitHub repo
+      └──────────────── opens pull request ──────────────────▲
+```
+
+1. A maintainer adds the `bounty` label to an issue. The bot comments with the funding endpoint.
+2. A requester calls `POST /fund` with `{repo, issue, amount}` and gets a 402 quoting that amount.
+3. The requester signs an EIP-3009 `TransferWithAuthorization` and retries. The server settles it through the facilitator and moves the USDC into `IssueEscrow`.
+4. A worker opens a pull request that says `Fixes #12` and has a line `Payout: 0x…`.
+5. The maintainer merges. The server checks the merge with the GitHub API, signs a release, and the escrow pays the worker.
+6. If the issue is closed without a merge, the funder is refunded. After the deadline the funder can refund without the server.
+
+## Run it locally in two minutes
+
+You need Node 22+ and [Foundry](https://getfoundry.sh).
+
+```bash
+make setup   # contract libs + npm install
+make test    # 18 contract tests, 22 server tests
+make demo    # whole flow on a local chain, board at http://localhost:8787
+```
+
+`make demo` starts anvil, deploys a mock USDC and the escrow, runs the real server with an in-memory GitHub, and plays the story: three issues get labelled, a requester agent pays three 402s, two pull requests are merged and paid, one issue is closed and refunded. Open the board while it runs.
+
+## Run it on Arc testnet
+
+1. Make two fresh keys: one for the server wallet (`payTo`), one for the attester. Fund the server wallet with testnet USDC from [faucet.circle.com](https://faucet.circle.com) for gas.
+2. Deploy the escrow:
+   ```bash
+   export ARC_RPC_URL=https://rpc.testnet.arc.io
+   export USDC_ADDRESS=0x3600000000000000000000000000000000000000
+   export ATTESTER_ADDRESS=0x…          # address of the attester key
+   export DEPLOYER_PRIVATE_KEY=0x…
+   make deploy-arc
+   ```
+3. `cp server/.env.example server/.env` and fill in `ESCROW_ADDRESS`, the two keys, a GitHub token with issues and pull request access, and a webhook secret.
+4. `npm run build:web && npm run dev:server`
+5. Point a GitHub webhook at `https://<your-host>/webhooks/github` (events: Issues, Pull requests; content type JSON; same secret). `ngrok http 8787` works for a demo.
+6. Label an issue `bounty`, then fund it:
+   ```bash
+   cd server
+   REQUESTER_PRIVATE_KEY=0x… npm run fund -- owner/repo 12 10
+   ```
+7. Open a pull request with `Fixes #12` and `Payout: 0x…`, merge it, and watch the bot post the payout.
+
+Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`npm run claim -- owner/repo 12`) instead of the server submitting the release.
+
+## Repository layout
+
+| Path | What | Stack |
+| --- | --- | --- |
+| `contracts/` | `IssueEscrow` and its tests | Solidity, Foundry, OpenZeppelin |
+| `server/` | 402 endpoint, webhook handler, attester, bot comments, read API | TypeScript, Hono, viem, zod, Octokit, Vitest |
+| `web/` | Job board and ledger for whoever runs the server | React, Vite, Tailwind, Motion |
+
+## Design decisions and trade-offs
+
+**Why x402 for funding and not for payout.** x402 is for paying at the door of an HTTP call. Funding is exactly that: the requester has no account and no API key, and the call that creates the bounty is the payment. The payout isn't an HTTP call anyone is paying for. The money is already in the contract, so it's a plain release.
+
+**Why `payTo` is the server wallet and not the escrow contract.** Circle's facilitator wants a `Facilitator-Seller-Proof` on every request, signed by the private key that controls `payTo`. A contract has no key. So the payment lands in the server wallet and the server calls `fund` in the same request. If that call fails, the server sends the payment straight back. The cost is a short hop where the server holds the reward. The cleaner production design is for the escrow to pull the funds itself from the buyer's EIP-3009 authorization, which removes the hop but gives up the hosted facilitator.
+
+**Why one attester key.** A contract can't read GitHub, so something has to tell it a pull request was merged. For this build that's a single key that only signs; it holds no funds and sends no transactions. The signature is EIP-712, bound to the chain and the contract, and a bounty can leave `Funded` only once, so a message can't be replayed. The next step is several independent attesters with a threshold, or a proof of the GitHub API response.
+
+**Why merge is the acceptance check.** I started with a sandboxed test runner as the judge. Using the maintainer's merge instead is less automatic but more honest: maintainers already decide what gets into their repo, and CI already runs the tests.
+
+**USDC decimals on Arc.** USDC has 18 decimals as the gas token and 6 as an ERC-20. The contract only uses the ERC-20 interface and never accepts `msg.value`, so the two can't be confused.
+
+## Security notes
+
+- The attester key lives only in the server. No payout secret exists in CI, so a pull request from a fork can't reach it.
+- The server never trusts the webhook body for the merge. It verifies the webhook signature, then re-reads the pull request from the GitHub API and checks it was merged into the default branch.
+- The payout wallet comes from the pull request description. If someone other than the author last edited it, the payout is held.
+- The buyer's payment payload is checked field by field (network, asset, recipient, amount, validity window) against the server's own quote before settlement.
+- Bounties are capped (`MAX_BOUNTY_USDC`). The requester script has its own cap (`MAX_USDC`).
+- Trust you're accepting: the maintainer's merge decides the payout, and the server operator runs the attester.
+
+## Status
+
+Working and tested locally: the contract (18 Foundry tests, including a fuzz test), and the full server flow against a local chain (22 tests: 402 quote, payment, escrow, review, merge, release, refund, worker self-claim).
+
+Not yet run against live services: the Circle Facilitator Service call and the Arc testnet deployment. The facilitator client follows Circle's quickstart (request body, seller proof, pending handling) and the proof signature is unit-tested, but it hasn't settled a real payment yet.
+
+## Next
+
+- A sub-cent fee per pull request through Circle nanopayments, to stop agents spamming submissions.
+- An ERC-8004 validation record per merged pull request, using the registries already on Arc testnet, so a worker builds a track record.
+- A challenge window between merge and release.
+- A GitHub App instead of a personal token.
