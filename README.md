@@ -34,7 +34,7 @@ You need Node 22+ and [Foundry](https://getfoundry.sh).
 
 ```bash
 make setup   # contract libs + npm install
-make test    # 18 contract tests, 22 server tests
+make test    # 30 contract tests, 43 server tests
 make demo    # whole flow on a local chain, board at http://localhost:8787
 ```
 
@@ -94,9 +94,20 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 
 ## Status
 
-Working and tested locally: the contract (18 Foundry tests, including a fuzz test), and the full server flow against a local chain (22 tests: 402 quote, payment, escrow, review, merge, release, refund, worker self-claim).
+| Layer | How it's tested | Result |
+| --- | --- | --- |
+| `IssueEscrow` | 28 unit and fuzz tests, 2 invariants, 100% line and branch coverage | Pass |
+| Server flow on a local chain | 43 tests: 402 quote, payment, escrow, review, merge, release, refund, bad payments, duplicate webhooks, restart | Pass |
+| Same flow on forks of Arc testnet and mainnet | `make test-fork` | Pass |
+| Buyer signature against real USDC on Arc | `make check-live` simulates the real `transferWithAuthorization` on both networks | Accepted |
+| Request format and seller proof against Circle's live facilitator | `make check-live`, with an unfunded throwaway buyer | Accepted (rejected only for `insufficient_funds`) |
 
-Not yet run against live services: the Circle Facilitator Service call and the Arc testnet deployment. The facilitator client follows Circle's quickstart (request body, seller proof, pending handling) and the proof signature is unit-tested, but it hasn't settled a real payment yet.
+Not done yet: a payment that actually settles through Circle with a funded wallet, a deployment on Arc testnet, and a run against a live GitHub repo.
+
+Two things the testing turned up that are worth knowing:
+
+- Real USDC on Arc can't move funds inside an anvil fork, because transfers go through a chain-level precompile anvil doesn't have. The fork tests put an EIP-3009 stand-in at USDC's address and first check it has the real token's EIP-712 domain.
+- Circle's facilitator answers 401 when `payTo` is not the address that signed the seller proof, so `payTo` can't be the escrow contract. That's the reason for the server hop described above.
 
 ## Next
 

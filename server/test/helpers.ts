@@ -26,10 +26,11 @@ export const WEBHOOK_SECRET = "test-secret";
 const artifact = (name: string, file = name) =>
   JSON.parse(readFileSync(new URL(`../../contracts/out/${file}.sol/${name}.json`, import.meta.url), "utf8")) as { abi: unknown[]; bytecode: { object: Hex } };
 
-export async function startAnvil(port: number): Promise<ChildProcess> {
-  const proc = spawn(process.env.ANVIL_BIN ?? "anvil", ["--port", String(port), "--silent"], { stdio: "ignore" });
+export async function startAnvil(port: number, forkUrl?: string): Promise<ChildProcess> {
+  const args = ["--port", String(port), "--silent", ...(forkUrl ? ["--fork-url", forkUrl] : [])];
+  const proc = spawn(process.env.ANVIL_BIN ?? "anvil", args, { stdio: "ignore" });
   const url = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 300; i++) {
     try {
       const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }) });
       if (res.ok) return proc;
@@ -43,9 +44,10 @@ export async function startAnvil(port: number): Promise<ChildProcess> {
 }
 
 /** Deploys MockUSDC + IssueEscrow on a fresh anvil and wires a full in-process server. */
-export async function setup(port: number, overrides: { autoSubmit?: boolean } = {}) {
+export async function setup(port: number, overrides: { autoSubmit?: boolean; chainId?: number; usdcAt?: Hex; dataFile?: string } = {}) {
   const rpcUrl = `http://127.0.0.1:${port}`;
-  const chain = chainFor(31337, rpcUrl);
+  const chainId = overrides.chainId ?? 31337;
+  const chain = chainFor(chainId, rpcUrl);
   const accounts = {
     deployer: privateKeyToAccount(KEYS.deployer),
     server: privateKeyToAccount(KEYS.server),
@@ -62,7 +64,15 @@ export async function setup(port: number, overrides: { autoSubmit?: boolean } = 
     const receipt = await admin.waitForTransactionReceipt({ hash });
     return receipt.contractAddress!;
   };
-  const usdc = await deploy("MockUSDC", []);
+  let usdc = await deploy("MockUSDC", []);
+  if (overrides.usdcAt) {
+    // On a fork of Arc the real USDC can't move funds (it relies on a chain-level
+    // precompile anvil doesn't have), so put the EIP-3009 mock at USDC's real address.
+    // Same address, chain id and EIP-712 domain as the real token.
+    const code = await admin.getCode({ address: usdc });
+    await admin.setCode({ address: overrides.usdcAt, bytecode: code! });
+    usdc = overrides.usdcAt;
+  }
   const escrowAddress = await deploy("IssueEscrow", [usdc, accounts.attester.address]);
 
   const mintHash = await admin.writeContract({ address: usdc, abi: usdcAbi, functionName: "mint", args: [accounts.requester.address, 1_000_000_000n] });
@@ -70,13 +80,13 @@ export async function setup(port: number, overrides: { autoSubmit?: boolean } = 
 
   const { publicClient, wallet } = makeClients(chain, accounts.server, { pollingInterval: 50 });
   const escrow = new Escrow(publicClient, wallet, escrowAddress, usdc);
-  const attester = new Attester(accounts.attester, 31337, escrowAddress);
+  const attester = new Attester(accounts.attester, chainId, escrowAddress);
   const github = new FakeGitHub();
-  const store = new Store();
+  const store = new Store(overrides.dataFile);
   const service = new BountyService(
     { escrow, settler: new LocalSettler(publicClient, wallet), attester, github, store },
     {
-      network: "eip155:31337",
+      network: `eip155:${chainId}`,
       usdc,
       payTo: accounts.server.address,
       explorerUrl: "http://explorer.local",
@@ -88,7 +98,7 @@ export async function setup(port: number, overrides: { autoSubmit?: boolean } = 
       maxTimeoutSeconds: 300,
     },
   );
-  const app = createApp({ service, store, webhookSecret: WEBHOOK_SECRET, publicUrl: "http://journeyman.local", info: { name: "journeyman", network: "eip155:31337", escrow: escrowAddress, usdc, settler: "local", explorerUrl: "http://explorer.local", bountyLabel: "bounty" } });
+  const app = createApp({ service, store, webhookSecret: WEBHOOK_SECRET, publicUrl: "http://journeyman.local", info: { name: "journeyman", network: `eip155:${chainId}`, escrow: escrowAddress, usdc, settler: "local", explorerUrl: "http://explorer.local", bountyLabel: "bounty" } });
 
   /** fetch() bound to the in-process app, so the buyer client can be used unchanged. */
   const appFetch: typeof fetch = async (input, init) => app.request(String(input), init as RequestInit);
@@ -104,5 +114,5 @@ export async function setup(port: number, overrides: { autoSubmit?: boolean } = 
 
   const balanceOf = (who: Hex) => publicClient.readContract({ address: usdc, abi: usdcAbi, functionName: "balanceOf", args: [who] });
 
-  return { app, appFetch, webhook, balanceOf, accounts, usdc, escrowAddress, escrow, github, store, service, publicClient, admin, chain, rpcUrl };
+  return { app, appFetch, webhook, balanceOf, attester, accounts, usdc, escrowAddress, escrow, github, store, service, publicClient, admin, chain, rpcUrl };
 }

@@ -6,6 +6,8 @@
     "test": "npm run test:contracts && npm run test:server",
     "test:contracts": "cd contracts && forge test",
     "test:server": "cd contracts && forge build && cd ../server && npm run typecheck && npm test",
+    "test:fork": "cd contracts && forge build && cd ../server && npm run test:fork",
+    "check:live": "npm run check:arc --workspace server && npm run check:circle --workspace server",
     "build:web": "npm run build --workspace web",
     "dev:server": "npm run dev --workspace server",
     "dev:web": "npm run dev --workspace web",

@@ -117,7 +117,7 @@ export class FakeGitHub implements GitHubClient {
   pulls = new Map<string, PullInfo>();
   comments: { repo: string; number: number; body: string }[] = [];
 
-  private key = (repo: string, n: number) => `${repo}#${n}`;
+  private key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 
   addIssue(repo: string, issue: Partial<IssueInfo> & { number: number }) {
     this.issues.set(this.key(repo, issue.number), {

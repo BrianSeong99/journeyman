@@ -8,10 +8,19 @@ import type { Store } from "./store.js";
 import { decodePaymentHeader, HEADER_REQUIRED, HEADER_RESPONSE, HEADER_SIGNATURE, PaymentError, b64encode, paymentRequiredBody } from "./x402.js";
 
 const fundBody = z.object({
-  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "repo must look like owner/name"),
+  // GitHub names are case-insensitive; lowercase so one issue maps to exactly one bounty.
+  repo: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/, "repo must look like owner/name")
+    .transform((r) => r.toLowerCase()),
   issue: z.coerce.number().int().positive(),
-  amount: z.union([z.string(), z.number()]).transform(String),
-  deadlineHours: z.coerce.number().positive().max(24 * 90).optional(),
+  // Plain decimal only: no exponents, hex, spaces or more precision than USDC has.
+  amount: z
+    .union([z.string(), z.number()])
+    .transform(String)
+    .pipe(z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "amount must be a plain decimal number of USDC with at most 6 decimal places")),
+  // At least an hour, so a bounty can't expire before it is even locked.
+  deadlineHours: z.coerce.number().min(1).max(24 * 90).optional(),
 });
 
 export interface AppDeps {
@@ -76,7 +85,7 @@ export function createApp({ service, store, webhookSecret, publicUrl, info }: Ap
       label?: { name?: string };
       pull_request?: { number: number; merged?: boolean };
     };
-    const repo = body.repository?.full_name;
+    const repo = body.repository?.full_name?.toLowerCase();
     if (!repo) return c.json({ ignored: "no repository" });
 
     if (event === "issues" && body.issue) {

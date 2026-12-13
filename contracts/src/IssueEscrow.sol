@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 
 /// @title IssueEscrow
@@ -59,6 +60,8 @@ contract IssueEscrow is EIP712 {
     }
 
     /// @notice The id used for a bounty on `repo` (for example "octocat/hello") issue `issueNumber`.
+    /// @dev    Pass the repo in lowercase. GitHub names are case-insensitive and the server
+    ///         lowercases them, so "Octocat/Hello" here would give a different id.
     function bountyIdOf(string calldata repo, uint256 issueNumber) external pure returns (bytes32) {
         return keccak256(abi.encode(repo, issueNumber));
     }
@@ -86,7 +89,7 @@ contract IssueEscrow is EIP712 {
         if (worker == address(0)) revert ZeroAddress();
 
         bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(RELEASE_TYPEHASH, bountyId, worker, prNumber)));
-        if (!SignatureChecker.isValidSignatureNow(attester, digest, signature)) revert BadSignature();
+        if (!_signedByAttester(digest, signature)) revert BadSignature();
 
         uint256 amount = b.amount;
         b.status = Status.Released;
@@ -108,7 +111,7 @@ contract IssueEscrow is EIP712 {
             if (block.timestamp < b.deadline) revert DeadlineNotReached();
         } else {
             bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(REFUND_TYPEHASH, bountyId)));
-            if (!SignatureChecker.isValidSignatureNow(attester, digest, signature)) revert BadSignature();
+            if (!_signedByAttester(digest, signature)) revert BadSignature();
         }
 
         uint256 amount = b.amount;
@@ -117,6 +120,16 @@ contract IssueEscrow is EIP712 {
         usdc.safeTransfer(funder, amount);
 
         emit Refunded(bountyId, funder, amount);
+    }
+
+    /// @dev A plain key signature is checked first, whatever code sits at the attester's
+    ///      address. An EOA can carry code through an EIP-7702 delegation, and a helper
+    ///      that branches on "has code" would then stop accepting the key's own signatures.
+    ///      ERC-1271 is the fallback, so the attester can also be a multisig.
+    function _signedByAttester(bytes32 digest, bytes calldata signature) internal view returns (bool) {
+        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, signature);
+        if (err == ECDSA.RecoverError.NoError && recovered == attester) return true;
+        return attester.code.length > 0 && SignatureChecker.isValidERC1271SignatureNow(attester, digest, signature);
     }
 
     /// @notice EIP-712 domain separator, exposed for off-chain signers and tests.

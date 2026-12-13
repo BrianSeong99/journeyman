@@ -8,6 +8,10 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**'",
+    "test:fork": "FORK=testnet vitest run --config harness/vitest.fork.config.ts && FORK=mainnet vitest run --config harness/vitest.fork.config.ts",
+    "check:arc": "tsx harness/live-arc.ts testnet && tsx harness/live-arc.ts mainnet",
+    "check:circle": "tsx harness/live-circle.ts",
     "fund": "tsx scripts/fund.ts",
     "claim": "tsx scripts/claim.ts",
     "demo:local": "tsx scripts/demo-local.ts"
@@ -23,6 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

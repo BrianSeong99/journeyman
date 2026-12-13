@@ -21,6 +21,10 @@ contract MockUSDC is ERC20, EIP712 {
         return 6;
     }
 
+    function DOMAIN_SEPARATOR() external view returns (bytes32) {
+        return _domainSeparatorV4();
+    }
+
     function mint(address to, uint256 amount) external {
         _mint(to, amount);
     }

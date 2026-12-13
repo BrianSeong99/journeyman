@@ -13,3 +13,12 @@ remappings = [
 [rpc_endpoints]
 arc_testnet = "${ARC_RPC_URL}"
 local = "http://127.0.0.1:8545"
+
+# `forge test` keeps the invariant run short; `FOUNDRY_PROFILE=deep forge test` is the long one.
+[invariant]
+runs = 32
+depth = 200
+
+[profile.deep.invariant]
+runs = 256
+depth = 500

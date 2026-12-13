@@ -94,6 +94,45 @@ contract IssueEscrowTest is Test {
         escrow.fund(bountyId, funder, AMOUNT, uint64(block.timestamp));
     }
 
+    function test_constructor_revertsOnZeroAddresses() public {
+        vm.expectRevert(IssueEscrow.ZeroAddress.selector);
+        new IssueEscrow(MockUSDC(address(0)), attester);
+        vm.expectRevert(IssueEscrow.ZeroAddress.selector);
+        new IssueEscrow(usdc, address(0));
+    }
+
+    function test_fund_revertsOnZeroFunder() public {
+        vm.prank(funder);
+        vm.expectRevert(IssueEscrow.ZeroAddress.selector);
+        escrow.fund(bountyId, address(0), AMOUNT, deadline);
+    }
+
+    function test_release_revertsOnZeroWorker() public {
+        _fund();
+        bytes memory sig = _releaseSig(attesterKey, bountyId, address(0), 34);
+        vm.expectRevert(IssueEscrow.ZeroAddress.selector);
+        escrow.release(bountyId, address(0), 34, sig);
+    }
+
+    function test_refund_revertsOnWrongSigner() public {
+        _fund();
+        bytes memory sig = _refundSig(0xBAD, bountyId);
+        vm.expectRevert(IssueEscrow.BadSignature.selector);
+        escrow.refund(bountyId, sig);
+    }
+
+    function test_refund_revertsWhenNotFunded() public {
+        vm.expectRevert(IssueEscrow.NotFunded.selector);
+        escrow.refund(bountyId, "");
+    }
+
+    function test_release_stillWorksAfterDeadline() public {
+        _fund();
+        vm.warp(deadline + 1 days);
+        escrow.release(bountyId, worker, 34, _releaseSig(attesterKey, bountyId, worker, 34));
+        assertEq(usdc.balanceOf(worker), AMOUNT);
+    }
+
     // --- release ---------------------------------------------------------
 
     function test_release_paysWorker_anyoneCanSubmit() public {
@@ -143,6 +182,55 @@ contract IssueEscrowTest is Test {
         bytes memory sig = _releaseSig(attesterKey, bountyId, worker, 34);
         vm.expectRevert(IssueEscrow.NotFunded.selector);
         escrow.release(bountyId, worker, 34, sig);
+    }
+
+    function test_release_worksWhenAttesterKeyHasDelegatedCode() public {
+        // An EIP-7702 delegation puts code at an EOA's address. The key's own
+        // signature must still be accepted.
+        _fund();
+        vm.etch(attester, hex"ef01003600000000000000000000000000000000000000");
+        bytes memory sig = _releaseSig(attesterKey, bountyId, worker, 34);
+        escrow.release(bountyId, worker, 34, sig);
+        assertEq(usdc.balanceOf(worker), AMOUNT);
+    }
+
+    function test_release_acceptsContractAttesterViaERC1271() public {
+        uint256 ownerKey = 0x51617;
+        Mock1271 wallet = new Mock1271(vm.addr(ownerKey));
+        IssueEscrow e = new IssueEscrow(usdc, address(wallet));
+        vm.startPrank(funder);
+        usdc.approve(address(e), AMOUNT);
+        e.fund(bountyId, funder, AMOUNT, deadline);
+        vm.stopPrank();
+
+        bytes32 structHash = keccak256(abi.encode(e.RELEASE_TYPEHASH(), bountyId, worker, 34));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", e.domainSeparator(), structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(ownerKey, digest);
+        e.release(bountyId, worker, 34, abi.encodePacked(r, s, v));
+        assertEq(usdc.balanceOf(worker), AMOUNT);
+
+        // and a signature from anyone else is still refused
+        bytes32 id2 = keccak256("other");
+        vm.prank(funder);
+        usdc.approve(address(e), AMOUNT);
+        vm.prank(funder);
+        e.fund(id2, funder, AMOUNT, deadline);
+        bytes32 d2 = keccak256(abi.encodePacked("\x19\x01", e.domainSeparator(), keccak256(abi.encode(e.RELEASE_TYPEHASH(), id2, worker, 1))));
+        (v, r, s) = vm.sign(0xBAD, d2);
+        vm.expectRevert(IssueEscrow.BadSignature.selector);
+        e.release(id2, worker, 1, abi.encodePacked(r, s, v));
+    }
+
+    function test_release_revertsOnGarbageSignature() public {
+        _fund();
+        vm.expectRevert(IssueEscrow.BadSignature.selector);
+        escrow.release(bountyId, worker, 34, hex"1234");
+    }
+
+    function test_noEtherAccepted() public {
+        vm.deal(address(this), 1 ether);
+        (bool ok,) = address(escrow).call{value: 1 ether}("");
+        assertFalse(ok);
     }
 
     // --- refund ----------------------------------------------------------
@@ -205,5 +293,20 @@ contract IssueEscrowTest is Test {
         uint256 before = usdc.balanceOf(to);
         escrow.release(id, to, pr, _releaseSig(attesterKey, id, to, pr));
         assertEq(usdc.balanceOf(to) - before, amount);
+    }
+}
+
+/// Minimal ERC-1271 wallet owned by one key, to test a contract attester.
+contract Mock1271 {
+    address immutable owner;
+
+    constructor(address owner_) {
+        owner = owner_;
+    }
+
+    function isValidSignature(bytes32 hash, bytes calldata sig) external view returns (bytes4) {
+        (bytes32 r, bytes32 s) = abi.decode(sig[:64], (bytes32, bytes32));
+        uint8 v = uint8(sig[64]);
+        return ecrecover(hash, v, r, s) == owner ? bytes4(0x1626ba7e) : bytes4(0xffffffff);
     }
 }
