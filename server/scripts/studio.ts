@@ -382,10 +382,12 @@ async function live(): Promise<Driver> {
   const agentApps = apps.filter((a) => a.key.startsWith("agent-")).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   type Identity = { login: string; octokit: Octokit; token: string; name: string; email: string; own: boolean };
   const mine: Identity = { login: me, octokit, token, name: me, email: `${me}@users.noreply.github.com`, own: false };
-  const identities = new Map<string, Identity>();
+  // App tokens last an hour, so an identity is rebuilt after 45 minutes.
+  const FRESH_MS = 45 * 60_000;
+  const identities = new Map<string, { id: Identity; at: number }>();
   const identityFor = async (app: AppCredentials | undefined, repo: string, cacheKey: string): Promise<Identity> => {
     const cached = identities.get(`${cacheKey}@${repo}`);
-    if (cached) return cached;
+    if (cached && Date.now() - cached.at < FRESH_MS) return cached.id;
     let id = mine;
     if (app) {
       const [owner, name] = repo.split("/") as [string, string];
@@ -395,7 +397,7 @@ async function live(): Promise<Driver> {
         id = { login: botLogin(app), octokit: new Octokit({ auth: t }), token: t, name: botLogin(app), email: botEmail(app), own: true };
       }
     }
-    identities.set(`${cacheKey}@${repo}`, id);
+    identities.set(`${cacheKey}@${repo}`, { id, at: Date.now() });
     return id;
   };
   const contributor = (p: Persona, repo: string) => identityFor(agentApps[PERSONAS.indexOf(p) % Math.max(1, agentApps.length)], repo, p.name);
@@ -403,13 +405,11 @@ async function live(): Promise<Driver> {
   const signed = (id: Identity, p: Persona, text: string) => (id.own ? text : `**${p.name}** (demo contributor, posted through @${me}'s account)\n\n${text}`);
 
   // The server's own GitHub client is built per repository, so the bot can post as the App where it is installed.
-  const clients = new Map<string, OctokitGitHub>();
+  const clients = new Map<string, { client: OctokitGitHub; token: string }>();
   const clientFor = async (repo: string) => {
-    if (!clients.has(repo)) {
-      const bot = await identityFor(botApp, repo, "bot");
-      clients.set(repo, new OctokitGitHub(bot.token, { graphql: false, login: bot.login }));
-    }
-    return clients.get(repo)!;
+    const bot = await identityFor(botApp, repo, "bot");
+    if (clients.get(repo)?.token !== bot.token) clients.set(repo, { client: new OctokitGitHub(bot.token, { graphql: false, login: bot.login }), token: bot.token });
+    return clients.get(repo)!.client;
   };
   const github = new Proxy({} as OctokitGitHub, { get: (_t, prop: keyof OctokitGitHub) => async (repo: string, ...rest: unknown[]) => ((await clientFor(repo))[prop] as (...a: unknown[]) => unknown)(repo, ...rest) });
 
