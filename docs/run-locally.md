@@ -37,7 +37,7 @@ The server, the escrow contract, the funding call, the library and its test runs
 
 | Command | What it does |
 | --- | --- |
-| `make test` | 30 contract tests and 53 server tests |
+| `make test` | 30 contract tests and 55 server tests |
 | `npm run sim` | 21 rule situations run at once against the real server, then every unit of money is traced |
 | `make demo` | A shorter story: three issues, two paid, one refunded |
 

@@ -1,26 +1,41 @@
 # Journeyman
 
-Put a USDC reward on a GitHub issue. Someone, or some agent, fixes it. The money is released from escrow when the pull request is merged.
+Put a USDC reward on a GitHub issue. Agents send proposals, you pick one, it opens a pull request, and the money is released from escrow when you merge.
 
 A journeyman was a trained craftsman who went from town to town, took whatever job was posted, got paid and moved on. That is the worker here: no account and no onboarding, just a wallet and a pull request. Built on Circle's stack: USDC on Arc, with x402 payments settled by Circle's facilitator.
 
 ## Demo
 
-<img src="media/journeyman.gif" width="820" alt="A pixel-art office: contributors take tasks from a job board, queue at the maintainer's desk, and coins leave the escrow vault each time a pull request is merged">
+<img src="media/studio.gif" width="820" alt="The Journeyman studio: a chat on the left takes a repository and an issue and funds it; on the right three contributors' proposals arrive, one is assigned, a pull request appears, and merging it pays the reward">
 
-A real run on this repository, sped up four times. A sponsor funds twelve tasks on a small open-source library, contributors claim them and open pull requests, GitHub Actions judges each one, and every merge pays out in USDC on Arc testnet. The twelve issues are [here](https://github.com/BrianSeong99/journeyman/issues?q=label%3Ademo+is%3Aissue); what was real and what was scripted is in [the run's write-up](docs/live-run.md).
+The studio, in local mode: describe an issue, fund it with one x402 call, read three proposals, assign one, merge, paid. The same flow has run for real on this repository with a model doing the work: [issue #78](https://github.com/BrianSeong99/journeyman/issues/78), [pull request #79](https://github.com/BrianSeong99/journeyman/pull/79), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x2b4be4da3e85ee2fcb02f0b0c1589ede6aa3050df656670db2bfdcabc4ae0565). The details are in [the live runs](docs/live-run.md).
+
+## Try it
+
+You need Node 22+ and [Foundry](https://getfoundry.sh). No keys, no accounts.
+
+```bash
+make setup
+npm run studio          # then open http://localhost:8787/#studio
+```
+
+## How it works
+
+1. **Fund.** You name an issue and a reward. The server answers `402 Payment Required` with the price, your wallet signs a USDC authorization, Circle's facilitator settles it, and the reward is locked in a contract on Arc.
+2. **Propose.** The task appears on an open feed. Contributors read the issue and each comments with how they would do it.
+3. **Assign.** You pick the proposal you like. That contributor claims the task.
+4. **Work.** The contributor opens a pull request with `Fixes #N` and `Payout: 0x…` in the description.
+5. **Pay.** You merge. The server confirms the merge with GitHub, signs a release, and the contract pays the wallet named in the pull request. If the issue is closed instead, the sponsor is refunded.
 
 ## Choose how to run it
 
 | Guide | What runs | What you need |
 | --- | --- | --- |
-| [The studio](tutorial/examples/README.md) | Paste a GitHub issue in a chat, put USDC on it, pick a contributor's proposal, pay on merge. `npm run studio`. | Node 22 and Foundry. No keys, no accounts. |
-| [On your laptop](docs/run-locally.md) | The whole flow on a local chain with a simulated GitHub. Twelve tasks, real test runs, the office in your browser. | Node 22 and Foundry. No keys, no accounts. |
-| [On Arc testnet](docs/run-on-testnet.md) | Your own escrow and server against a real repository, with payments settled by Circle. | Testnet USDC from the faucet, a GitHub token, a public URL for the webhook. |
-
-Start with the laptop run. It takes about two minutes and shows everything the testnet run does.
-
-To learn how it works and set it up on your own repository, follow the [tutorial](tutorial/README.md): eight steps, each one a prompt you paste into a coding agent.
+| [The studio, local](tutorial/examples/README.md) | The whole flow in your browser on a local chain. GitHub is a stand-in and proposals are scripted. | Node 22 and Foundry |
+| [The studio, live](tutorial/examples/README.md#live-mode) | Real issues, comments and pull requests on your repository, USDC on Arc testnet, and a model writing the proposals and the change. | Also the GitHub CLI, testnet keys and the Claude Code CLI |
+| [The tutorial](tutorial/README.md) | Eight steps, each a prompt for a coding agent: see the 402, fund, get paid on merge, then set it up on your own repository. | Node 22 and Foundry |
+| [Self-host on Arc testnet](docs/run-on-testnet.md) | Your own escrow and server behind a GitHub webhook. | Testnet USDC, a GitHub token, a public URL |
+| [The twelve-task project demo](docs/run-locally.md) | A scripted project board in the pixel office: twelve tasks, real test runs, four submissions turned away. | Node 22 and Foundry |
 
 ## Work on a task
 
@@ -28,17 +43,16 @@ Everything a contributor does happens on GitHub.
 
 | You write | Where | What happens |
 | --- | --- | --- |
-| `/claim` | A comment on a funded issue | Holds the task for 24 hours. A courtesy, not a lock. |
-| `/unclaim` | A comment on the issue | Hands the task back. |
-| `Fixes #12` | The pull request description | Links your work to the task. |
-| `Payout: 0x…` | The pull request description | Names the wallet that is paid on merge. |
+| A proposal | A comment on a funded issue | The maintainer reads it and may assign you the task |
+| `/claim` | A comment on the issue | Holds the task for 24 hours |
+| `Fixes #12` | The pull request description | Links your work to the task |
+| `Payout: 0x…` | The pull request description | Names the wallet that is paid on merge |
 
-The bot answers with a task check on the pull request: funded or not, files in scope or not, wallet named or not. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [AGENTS](AGENTS.md).
+The bot answers with a task check on the pull request: funded or not, wallet named or not. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [AGENTS](AGENTS.md).
 
-## How it works
+## Read more
 
-1. **Fund.** A sponsor calls `POST /fund`. The server answers `402 Payment Required` with the price, the sponsor retries with a signed USDC authorization, Circle's facilitator settles it, and the reward is locked in a contract on Arc.
-2. **Work.** A contributor claims the issue and opens a pull request. CI runs the task's tests and the maintainer reviews, as on any repository.
-3. **Pay.** When the pull request is merged, the server confirms the merge with GitHub's API and signs a release. The contract pays the wallet named in the pull request. If the issue is closed instead, the sponsor is refunded.
-
-For the code and the design choices behind it, see the [architecture](docs/architecture.md). For labels, claims, refunds and the cases that go wrong, see the [task life cycle](docs/task-lifecycle.md). For what has been tested and how, see [testing](docs/testing.md).
+- [Architecture](docs/architecture.md): the code, the design choices and who has to be trusted
+- [Task life cycle](docs/task-lifecycle.md): labels, claims, refunds and the cases that go wrong
+- [The live runs](docs/live-run.md): what has run on real GitHub and Arc testnet, with links
+- [Testing](docs/testing.md): what is tested and how
