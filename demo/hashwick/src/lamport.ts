@@ -30,6 +30,7 @@ export function sign(key: LamportKey, message: Uint8Array | string): Uint8Array[
 
 export function verify(publicKey: Uint8Array[][], message: Uint8Array | string, signature: Uint8Array[]): boolean {
   const digest = digestOf(message);
+  if (signature.length === 0) return false;
   for (let i = 0; i < signature.length; i++) {
     if (!equal(sha256(signature[i]!), publicKey[bitAt(digest, i)]![i]!)) return false;
   }
