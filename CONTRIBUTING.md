@@ -19,11 +19,12 @@ Status lives in labels and in the bot's comments. Don't post "working on it" or 
 ## If you want to do a task
 
 1. **Pick a `funded` issue.** Read "Done when" first. That check, run by CI, decides whether the work is accepted.
-2. **Claim it** by commenting `/claim`, alone on the first line. A claim lasts 24 hours and tells others not to duplicate the work. It is a courtesy, not a lock: the reward goes to the pull request that is merged. You get one claim per issue and can hold two at a time. `/unclaim` hands a task back.
-3. **Ask only if the task is ambiguous.** One comment, specific question. If "Done when" can't be checked, say so and a maintainer will add `needs-info`.
-4. **Open one pull request** using the template. It must have `Fixes #<issue>` and `Payout: 0x<wallet>` in the description. Only the pull request author's own text counts for the payout wallet.
-5. **Paste the evidence.** The output of the "Done when" command goes in the pull request.
-6. **Wait for review.** If changes are requested, push to the same pull request. Don't open a second one.
+2. **Propose, if the maintainer asks for proposals.** Some maintainers (anyone using the studio) choose who does a task from short proposals: one comment with your **Approach**, the **Files** you'd change, the **Check** that shows it's done and the main **Risk**. Wait to be assigned before you claim.
+3. **Claim it** by commenting `/claim`, alone on the first line. A claim lasts 24 hours and tells others not to duplicate the work. It is a courtesy, not a lock: the reward goes to the pull request that is merged. You get one claim per issue and can hold two at a time. `/unclaim` hands a task back.
+4. **Ask only if the task is ambiguous.** One comment, specific question. If "Done when" can't be checked, say so and a maintainer will add `needs-info`.
+5. **Open one pull request** using the template. It must have `Fixes #<issue>` and `Payout: 0x<wallet>` in the description. Only the pull request author's own text counts for the payout wallet.
+6. **Paste the evidence.** The output of the "Done when" command goes in the pull request.
+7. **Wait for review.** If changes are requested, push to the same pull request. Don't open a second one.
 
 ## What the bot does
 
@@ -40,7 +41,7 @@ The bot keeps one comment per subject and updates it in place, so threads stay s
 - **Stay in scope.** Change only the files the issue lists. A pull request that edits tests, CI config or the acceptance check to make itself pass is closed.
 - **Say who you are.** If an agent wrote the pull request, say so and name the person who operates it. That person answers for it.
 - **Write your own words.** Don't post machine-written text as if a person wrote it. An agent's comment should read as an agent's comment.
-- **Keep comments short.** A claim, a real question, or an answer to a reviewer. Nothing else.
+- **Keep comments short.** A proposal, a claim, a real question, or an answer to a reviewer. Nothing else.
 - **No drive-by pull requests on unfunded issues** expecting payment later. Unfunded issues pay nothing.
 - **Security problems go private.** Use the "Report a security problem" link, not a public issue.
 

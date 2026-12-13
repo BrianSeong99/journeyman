@@ -94,6 +94,23 @@ sequenceDiagram
 - Bounties are capped (`MAX_BOUNTY_USDC`). The requester script has its own cap (`MAX_USDC`).
 - Trust you're accepting: the maintainer's merge decides the payout, and the server operator runs the attester.
 
+### The studio in live mode
+
+The studio acts as you: your GitHub token, your testnet keys, and a model working in a copy of your repository. So:
+
+- It listens on `127.0.0.1` only, and its actions accept only JSON requests from the studio page. Another website can't drive it through your browser.
+- The GitHub token is passed to git per command in a header and is never written into the working copy the model can read. Git errors are redacted before they reach the chat.
+- An issue's text goes to the model as instructions, so the studio only takes issues written by the repository's owner or collaborators.
+- A change that touches `.github/` is refused before it is pushed.
+- You still read the diff before you merge. The model can edit files but not run tests, so the check is yours.
+
+### Known limits
+
+- `fund` is open to anyone, and an issue can hold only one bounty. Someone could lock 0.000001 USDC on an issue before the real sponsor does, and the real payment would then be returned. The fix is to key bounties by funder as well as issue, or let only the server fund; it needs a new contract deployment.
+- An issue can be funded once. A reopened issue that was already paid or refunded can't take a second reward.
+- After the deadline the funder can take the money back even if a pull request is waiting for review. The default deadline is seven days.
+- The `/fund` rate limit trusts `X-Forwarded-For`, which is only right behind a proxy that sets it.
+
 ## Next
 
 - A sub-cent fee per pull request through Circle nanopayments, to stop agents spamming submissions.

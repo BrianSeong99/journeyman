@@ -44,6 +44,8 @@ import { KEYS, setup, startAnvil } from "../test/helpers.js";
 const LIVE = process.argv.includes("--live");
 const PORT = Number(process.env.PORT ?? 8787);
 const BASE = `http://localhost:${PORT}`;
+/** The studio acts with your GitHub account and your testnet keys, so it only listens on this machine. */
+const LOOPBACK = `http://127.0.0.1:${PORT}`;
 const PACE = Number(process.env.STEP_MS ?? 1800);
 const json = { "content-type": "application/json" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -213,8 +215,16 @@ const fail = (task: Task, err: unknown) => {
   say(`${key(task.repo, task.issue)} failed: ${task.error}`);
 };
 
+/**
+ * Only the studio page may drive the studio. A JSON content type forces a browser preflight, which
+ * other sites fail because the studio sends no CORS headers; the origin check covers the rest.
+ */
+const fromStudioPage = (contentType?: string, origin?: string) =>
+  (contentType ?? "").startsWith("application/json") && (!origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin));
+
 const route = (path: string, fn: (body: Record<string, unknown>) => Promise<unknown>) =>
   driver.app.post(path, async (c) => {
+    if (!fromStudioPage(c.req.header("content-type"), c.req.header("origin"))) return c.json({ error: "Only the studio page can do that" }, 403);
     try {
       return c.json((await fn((await c.req.json().catch(() => ({}))) as Record<string, unknown>)) as object);
     } catch (err) {
@@ -326,13 +336,24 @@ async function writeIssue(repo: string, text: string) {
 }
 
 /** Puts the reward on the issue with one paid call, then asks the contributors for proposals. */
+const funding = new Set<string>();
 async function fund(task: Task, amount: string) {
   if (!/^\d{1,2}(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) throw new Error("Give the reward as a number of USDC, like 0.05");
+  const k = key(task.repo, task.issue);
+  if (funding.has(k)) throw new Error(`#${task.issue} is being funded already`);
+  funding.add(k);
+  try {
+    await payFor(task, amount);
+  } finally {
+    funding.delete(k);
+  }
+}
+async function payFor(task: Task, amount: string) {
   await driver.open(task);
   const init = { method: "POST", headers: json, body: JSON.stringify({ repo: task.repo, issue: task.issue, amount }) };
-  const quote = await fetch(`${BASE}/fund`, init);
+  const quote = await fetch(`${LOOPBACK}/fund`, init);
   if (quote.status !== 402 || !quote.headers.get(HEADER_REQUIRED)) throw new Error(((await quote.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${quote.status}`);
-  const paid = await driver.payer.pay(`${BASE}/fund`, init.body, amount);
+  const paid = await driver.payer.pay(`${LOOPBACK}/fund`, init.body, amount);
   const receipt = paid.data;
   if (!paid.ok) throw new Error(receipt.error ?? "funding failed");
   task.reward = amount;
@@ -457,7 +478,7 @@ if (driver.mergedElsewhere) {
 }
 
 const built = serveBoard(driver.app);
-const server = serve({ fetch: driver.app.fetch, port: PORT });
+const server = serve({ fetch: driver.app.fetch, port: PORT, hostname: "127.0.0.1" });
 console.log(`\nStudio is up${built ? "" : "  (the page is not built: run `npm run build:web`)"}.\n\n  Open       ${BASE}/#studio\n${driver.banner.map((l) => `  ${l}`).join("\n")}\n`);
 const stop = () => {
   save();
@@ -608,15 +629,27 @@ async function live(): Promise<Driver> {
 
   // One working copy per repository, where the model reads and writes.
   const clones = new Map<string, string>();
+  // The token goes in a header for each command and is never written into the working copy,
+  // because the model can read that folder. Errors are redacted before they reach the chat.
+  const auth = (t: string) => ["-c", `http.https://github.com/.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${t}`).toString("base64")}`];
+  const run = (args: string[], cwd?: string) => {
+    try {
+      return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    } catch (err) {
+      const verb = args.find((x) => !x.startsWith("-") && !x.includes("=")) ?? "";
+      const why = String((err as { stderr?: string }).stderr ?? "").replace(/basic [A-Za-z0-9+/=]+/gi, "basic ***").replace(/x-access-token:[^@\s]+/g, "x-access-token:***").trim();
+      throw new Error(`git ${verb} failed: ${why.slice(0, 300)}`);
+    }
+  };
   const cloneOf = (repo: string) => {
     if (!clones.has(repo)) {
       const dir = mkdtempSync(join(tmpdir(), "journeyman-studio-"));
-      execFileSync("git", ["clone", "-q", `https://x-access-token:${token}@github.com/${repo}.git`, dir], { stdio: ["ignore", "pipe", "pipe"] });
+      run([...auth(token), "clone", "-q", `https://github.com/${repo}.git`, dir]);
       clones.set(repo, dir);
     }
     return clones.get(repo)!;
   };
-  const git = (repo: string, ...a: string[]) => execFileSync("git", a, { cwd: cloneOf(repo), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (repo: string, ...a: string[]) => run(a, cloneOf(repo));
   const split = (repo: string) => ({ owner: repo.split("/")[0]!, repo: repo.split("/")[1]! });
   /** The model edits the working copy, so one contributor works in it at a time. */
   let busy: Promise<unknown> = Promise.resolve();
@@ -643,6 +676,8 @@ async function live(): Promise<Driver> {
       const { data } = await octokit.issues.get({ ...split(repo), issue_number: issue });
       if (data.pull_request) throw new Error("That link is a pull request. Paste an issue.");
       if (data.state !== "open") throw new Error("That issue is closed. Paste an open one.");
+      // The issue text goes to the model as instructions, so only take it from people trusted with the repository.
+      if (!["OWNER", "MEMBER", "COLLABORATOR"].includes(String(data.author_association))) throw new Error(`#${issue} was opened by someone outside ${repo}. The studio only runs issues written by the repository's owner or collaborators.`);
       if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to run it through the studio`);
       return { title: data.title, body: data.body ?? "", url: data.html_url };
     },
@@ -667,6 +702,11 @@ async function live(): Promise<Driver> {
       await service.onIssueLabeled(task.repo, task.issue);
     },
     async propose(task, p) {
+      await oneAtATime(async () => {
+        const base = (await octokit.repos.get(split(task.repo))).data.default_branch;
+        git(task.repo, ...auth(token), "fetch", "-q", "origin", base);
+        git(task.repo, "checkout", "-q", "--detach", `origin/${base}`);
+      });
       const files = git(task.repo, "ls-files").split("\n");
       const text = await claude(proposalPrompt(p, { ...task, files }), { cwd: cloneOf(task.repo), tools: "Read", maxTurns: 10 });
       const id = await contributor(p, task.repo);
@@ -685,14 +725,17 @@ async function live(): Promise<Driver> {
         const r = split(task.repo);
         const base = (await octokit.repos.get(r)).data.default_branch;
         const branch = `journeyman/${p.name}-${task.issue}-${Date.now().toString(36)}`;
-        git(task.repo, "fetch", "-q", "origin", base);
+        git(task.repo, ...auth(token), "fetch", "-q", "origin", base);
         git(task.repo, "checkout", "-q", "-B", branch, `origin/${base}`);
         const proposal = task.proposals.find((x) => x.by === p.name)!.text;
         const summary = tidySummary(await claude(workPrompt(p, { ...task, proposal }), { cwd: cloneOf(task.repo), tools: "Read,Edit,Write", edit: true, maxTurns: 40, timeoutMs: 600_000 }));
         git(task.repo, "add", "-A");
         if (git(task.repo, "status", "--porcelain") === "") throw new Error(`${p.name} finished without changing any file`);
         git(task.repo, "-c", `user.name=${id.name}`, "-c", `user.email=${id.email}`, "commit", "-q", "-m", `Fix #${task.issue}: ${task.title}`);
-        git(task.repo, "push", "-q", `https://x-access-token:${id.token}@github.com/${task.repo}.git`, branch);
+        const touched = git(task.repo, "diff", "--cached", "--name-only").split("\n").filter(Boolean);
+        const ci = touched.filter((f) => f.startsWith(".github/"));
+        if (ci.length) throw new Error(`${p.name} changed CI or repository settings (${ci.join(", ")}). Nothing was pushed.`);
+        git(task.repo, ...auth(id.token), "push", "-q", "origin", branch);
         const body = [`Fixes #${task.issue}`, ``, `Payout: ${walletOf(p.name)}`, ``, `## What changed`, ``, summary, ``, `## Submitted by`, ``, `- [ ] A person:`, `- [x] An agent, operated by @${me} (contributor \`${p.name}\`, an AI coding agent)`].join("\n");
         const { data } = await id.octokit.pulls.create({ ...r, title: `Fix #${task.issue}: ${task.title}`, head: branch, base, body });
         await service.onPullChanged(task.repo, data.number);

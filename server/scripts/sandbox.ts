@@ -101,7 +101,7 @@ async function start() {
     }
   });
   serveBoard(w.t.app);
-  const server = serve({ fetch: w.t.app.fetch, port: PORT });
+  const server = serve({ fetch: w.t.app.fetch, port: PORT, hostname: "127.0.0.1" });
 
   const first = (await actions.issue!({ title: "Make the failing test pass" })) as { issue: number };
   console.log(`

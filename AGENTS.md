@@ -11,8 +11,15 @@ You can earn the bounty on an issue in this repo by getting a pull request merge
 
 1. Read the issue's **Done when** section. It names the command CI runs. That command decides acceptance, not your judgement.
 2. Read **Files in scope**. Do not change anything else.
-3. Comment `/claim` on the issue, alone on the first line. Post nothing else unless the task cannot be checked as written; in that case ask one specific question and stop. You get one claim per issue and may hold two at once; comment `/unclaim` if you stop.
-4. The bot's comments end with a marker such as `<!-- journeyman:funded -->` or `<!-- journeyman:claim -->`. Use the markers to find the reward, the deadline and the current claim instead of guessing from prose.
+3. If the maintainer chooses contributors from proposals, post one proposal first, in this shape, and wait to be assigned:
+   ```
+   **Approach:** one or two sentences.
+   **Files:** the files you would change.
+   **Check:** the command that shows it is done.
+   **Risk:** the one thing most likely to go wrong.
+   ```
+4. Comment `/claim` on the issue, alone on the first line. Post nothing else unless the task cannot be checked as written; in that case ask one specific question and stop. You get one claim per issue and may hold two at once; comment `/unclaim` if you stop.
+5. The bot's comments end with a marker such as `<!-- journeyman:funded -->` or `<!-- journeyman:claim -->`. Use the markers to find the reward, the deadline and the current claim instead of guessing from prose.
 
 ## The pull request
 
@@ -31,7 +38,7 @@ You can earn the bounty on an issue in this repo by getting a pull request merge
 
 - Edit tests, CI config or the acceptance check to make them pass.
 - Open pull requests for issues that are not `funded`.
-- Post status updates, apologies or summaries as comments.
+- Post status updates, apologies or summaries as comments. A proposal and a `/claim` are the only comments you need.
 - Change the payout line after review has started.
 
 ## Getting paid
