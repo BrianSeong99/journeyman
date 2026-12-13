@@ -119,7 +119,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
     tell("you", text);
     setBusy(true);
     try {
-      const task = await post<Task & { needsText?: boolean }>("/studio/issue", writing ? { repo: writing, text } : { link: text });
+      const task = await post<Task & { needsText?: boolean; resumed?: boolean }>("/studio/issue", writing ? { repo: writing, text } : { link: text });
       if (task.needsText) {
         setWriting(task.repo);
         tell("bot", `${task.repo}, got it. What needs doing? Write it the way you'd write the issue: the first line becomes the title, anything after it the description.`);
@@ -128,7 +128,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
       setWriting(null);
       if (task.state !== "new") {
         setOpen(id(task));
-        tell("bot", `#${task.issue} is already on the board.`);
+        tell("bot", task.resumed ? `#${task.issue} already has ${task.reward} USDC in escrow from an earlier session. Picking it up from there: asking contributors for proposals.` : `#${task.issue} is already on the board.`);
       } else {
         setPending(task);
         tell(
@@ -428,7 +428,14 @@ function Detail({ task: t, bounty: b, info, acting, act, live }: { live: boolean
         </section>
       )}
 
-      {t.state === "failed" && <p className="text-dot-red">{t.error}</p>}
+      {t.state === "failed" && (
+        <div className="flex items-start gap-3">
+          <p className="min-w-0 flex-1 text-dot-red">{t.error}</p>
+          <button onClick={() => void act("retry", "/studio/retry", ref)} disabled={acting !== null} className="shrink-0 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-60">
+            {acting === "retry" ? "Retrying…" : "Try again"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

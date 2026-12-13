@@ -31,7 +31,7 @@ import { chainFor, Escrow, makeClients } from "../src/chain.js";
 import { payFetch } from "../src/client.js";
 import { OctokitGitHub } from "../src/github.js";
 import { botEmail, botLogin, findInstallation, installationToken, type AppCredentials } from "../src/github-app.js";
-import { fromBaseUnits, toBaseUnits } from "../src/ids.js";
+import { bountyIdOf, fromBaseUnits, toBaseUnits } from "../src/ids.js";
 import { settings } from "../src/messages.js";
 import { BountyService } from "../src/service.js";
 import { CircleFacilitatorSettler } from "../src/settle/circle.js";
@@ -79,6 +79,8 @@ interface Driver {
   readIssue(repo: string, issue: number): Promise<{ title: string; body: string; url: string }>;
   /** Opens a new issue on the repository, as you. */
   createIssue(repo: string, title: string, body: string): Promise<{ issue: number; url: string }>;
+  /** The reward already in escrow for this issue, if an earlier session funded it. Makes sure the server knows the bounty. */
+  funded(task: Task): Promise<string | null>;
   /** Marks the issue as a task and tells the server about it. */
   open(task: Task): Promise<void>;
   propose(task: Task, p: Persona): Promise<Proposal>;
@@ -156,6 +158,13 @@ route("/studio/issue", async ({ link, repo: forRepo, text }) => {
   const task: Task = { repo, issue, ...found, state: "new", proposals: [] };
   tasks.set(key(repo, issue), task);
   say(`${key(repo, issue)}: ${task.title}`);
+  const already = await driver.funded(task);
+  if (already) {
+    task.reward = already;
+    say(`${key(repo, issue)} already holds ${already} USDC in escrow; picking it up from there`);
+    collect(task);
+    return { ...task, resumed: true };
+  }
   return task;
 });
 
@@ -173,11 +182,19 @@ route("/studio/fund", async (body) => {
   const receipt = (await paid.json()) as { fundTx?: string; error?: string };
   if (!paid.ok) throw new Error(receipt.error ?? `funding failed with ${paid.status}`);
   task.reward = amount;
-  task.state = "proposing";
   say(`${key(task.repo, task.issue)} funded with ${amount} USDC`);
   caption(`#${task.issue} is funded: ${amount} USDC locked in escrow, and listed for contributors`);
+  collect(task);
+  return { quoteStatus: quote.status, fundTx: receipt.fundTx, reward: amount };
+});
+
+/** Asks every contributor who has not proposed yet for a proposal. */
+function collect(task: Task) {
+  task.state = "proposing";
+  task.error = undefined;
+  let lastError = "";
   void Promise.all(
-    PERSONAS.map(async (p, i) => {
+    PERSONAS.filter((p) => !task.proposals.some((x) => x.by === p.name)).map(async (p, i) => {
       await sleep(PACE * (i + 1));
       try {
         const proposal = await driver.propose(task, p);
@@ -185,15 +202,40 @@ route("/studio/fund", async (body) => {
         say(`${key(task.repo, task.issue)}: proposal from ${p.name}`);
         caption(`${p.name} proposes a way to do #${task.issue}`);
       } catch (err) {
-        say(`${key(task.repo, task.issue)}: ${p.name} could not propose: ${(err as Error).message}`);
+        lastError = (err as Error).message;
+        say(`${key(task.repo, task.issue)}: ${p.name} could not propose: ${lastError}`);
       }
     }),
   ).then(() => {
     if (task.state !== "proposing") return;
-    if (task.proposals.length === 0) return fail(task, new Error("No contributor sent a proposal"));
+    if (task.proposals.length === 0) return fail(task, new Error(`No contributor could send a proposal. ${lastError}`));
     task.state = "proposed";
   });
-  return { quoteStatus: quote.status, fundTx: receipt.fundTx, reward: amount };
+}
+
+function startWork(task: Task, persona: Persona) {
+  task.state = "working";
+  task.error = undefined;
+  void driver
+    .work(task, persona)
+    .then((pull) => {
+      task.pull = pull;
+      task.state = "review";
+      say(`${key(task.repo, task.issue)}: pull request #${pull.number} by ${persona.name}`);
+      caption(`${persona.name} opens pull request #${pull.number} for #${task.issue}`);
+    })
+    .catch((err) => fail(task, err));
+}
+
+/** Picks a stopped task up where it stopped: more proposals, or the assigned contributor's work again. */
+route("/studio/retry", async (body) => {
+  const task = find(body);
+  if (task.state !== "failed") throw new Error("That task has not stopped");
+  const persona = PERSONAS.find((p) => p.name === task.assignee);
+  if (persona && !task.pull) startWork(task, persona);
+  else if (!persona) collect(task);
+  else throw new Error("Nothing to retry");
+  return { retrying: true };
 });
 
 /** You pick a proposal. That contributor gets the task and starts work. */
@@ -207,15 +249,7 @@ route("/studio/assign", async (body) => {
   await driver.assign(task, persona);
   say(`${key(task.repo, task.issue)} assigned to ${persona.name}`);
   caption(`#${task.issue} is assigned to ${persona.name}, who starts work`);
-  void driver
-    .work(task, persona)
-    .then((pull) => {
-      task.pull = pull;
-      task.state = "review";
-      say(`${key(task.repo, task.issue)}: pull request #${pull.number} by ${persona.name}`);
-      caption(`${persona.name} opens pull request #${pull.number} for #${task.issue}`);
-    })
-    .catch((err) => fail(task, err));
+  startWork(task, persona);
   return { assignee: persona.name };
 });
 
@@ -278,6 +312,7 @@ async function local(): Promise<Driver> {
       }
       return { title: `Issue #${issue} in ${repo}`, body: "", url };
     },
+    funded: async () => null,
     async createIssue(repo) {
       const issue = ++issues;
       return { issue, url: `https://github.com/${repo}/issues/${issue}` };
@@ -318,6 +353,11 @@ async function live(): Promise<Driver> {
   const keysFile = process.env.KEYS_FILE ?? join(here, ".testnet-keys.json");
   if (!existsSync(keysFile)) (console.error(`No testnet keys at ${keysFile}. Set KEYS_FILE.`), process.exit(1));
   if (!hasClaude()) (console.error("Live mode needs the Claude Code CLI (`claude`) on your PATH to write proposals and code."), process.exit(1));
+  // Fail now, not after an issue is funded, if the CLI cannot reach a model.
+  await claude("Reply with the single word: ok", { cwd: tmpdir(), tools: "", maxTurns: 1, timeoutMs: 60_000 }).catch((err) => {
+    console.error(`The Claude Code CLI is installed but could not answer:\n  ${(err as Error).message}\nRun \`claude\` once, sign in with /login, then start the studio again.`);
+    process.exit(1);
+  });
   const keys = JSON.parse(readFileSync(keysFile, "utf8")) as Record<string, Hex>;
   const token = process.env.GITHUB_TOKEN ?? execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
   const octokit = new Octokit({ auth: token });
@@ -331,7 +371,8 @@ async function live(): Promise<Driver> {
   const acct = { server: privateKeyToAccount(keys.deployer_server!), attester: privateKeyToAccount(keys.attester!), sponsor: privateKeyToAccount(keys.requester!) };
   const { publicClient, wallet } = makeClients(chainFor(CHAIN_ID, RPC, EXPLORER), acct.server);
   const escrow = new Escrow(publicClient, wallet, escrowAddress, USDC);
-  const store = new Store();
+  // Kept on disk, so a restart does not forget which issues are funded.
+  const store = new Store(process.env.STUDIO_DATA ?? join(here, "data", "studio-live.json"));
   settings.mention = false;
 
   // Identities. Each App acts only on repositories it is installed on; without one, your account speaks for it.
@@ -415,6 +456,14 @@ async function live(): Promise<Driver> {
       if (data.state !== "open") throw new Error("That issue is closed. Paste an open one.");
       if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to run it through the studio`);
       return { title: data.title, body: data.body ?? "", url: data.html_url };
+    },
+    async funded(task) {
+      const bountyId = bountyIdOf(task.repo, task.issue);
+      const onchain = await escrow.read(bountyId);
+      if (onchain.status !== "funded") return null;
+      const amount = fromBaseUnits(onchain.amount);
+      if (!store.get(bountyId)) store.upsert({ bountyId, repo: task.repo, issue: task.issue, title: task.title, issueUrl: task.url, status: "funded", amount, funder: onchain.funder, deadline: onchain.deadline });
+      return amount;
     },
     async createIssue(repo, title, body) {
       if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to open issues through the studio`);
