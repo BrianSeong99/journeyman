@@ -46,22 +46,18 @@ body:
     attributes:
       label: Context
       description: Links, error output, how to reproduce. Optional.
-  - type: input
-    id: target
-    attributes:
-      label: Target
-      description: One word for what this touches, such as a contract or package name. Workers filter on it.
-      placeholder: vouchers
   - type: dropdown
-    id: severity
+    id: kind
     attributes:
-      label: Severity
-      description: For bug bounties. Leave empty for ordinary tasks.
+      label: Kind
+      description: What sort of work this is. Workers filter on it.
       options:
-        - Critical
-        - High
-        - Medium
-        - Low
+        - Bug
+        - Feature
+        - Docs
+        - Example
+    validations:
+      required: true
   - type: dropdown
     id: size
     attributes:

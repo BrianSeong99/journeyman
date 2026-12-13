@@ -191,6 +191,20 @@ body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.office-legend {
+  left: 20px;
+  top: 148px;
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  list-style: none;
+  font-size: 13px;
+}
+.office-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
 .office-feed {
   left: 20px;
   bottom: 20px;
@@ -256,6 +270,7 @@ body {
 }
 @media (max-width: 820px) {
   .office-feed,
+  .office-legend,
   .office-payroll {
     display: none;
   }

@@ -10,7 +10,7 @@ export interface Task {
   scope: string[];
   outOfScope: string;
   size: "S" | "M" | "L" | null;
-  /** What the task is about: a component, a contract, a team. One word. */
+  /** The kind of task (bug, feature, docs, example), or any one-word tag a project uses to sort its work. */
   role: string | null;
   severity: Severity | null;
   /** Required sections that are empty. */
@@ -53,7 +53,7 @@ export function parseTask(body: string): Task {
   const scope = scopePatterns(text("files in scope"));
   const sizeLetter = text("size").trim().charAt(0).toUpperCase();
   const word = (name: string) => text(name).trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9-]/g, "") ?? "";
-  const role = word("target") || word("role") || null;
+  const role = word("kind") || word("target") || word("role") || null;
   const severityWord = word("severity");
   const severity = (SEVERITIES as readonly string[]).includes(severityWord) ? (severityWord as Severity) : null;
   const missing: string[] = [];

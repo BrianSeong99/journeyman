@@ -1,0 +1,184 @@
+{
+  "scenario": "open-source project (Hashwick), 12 tasks of 4 kinds",
+  "chain": "local anvil node (not Arc)",
+  "github": "simulated",
+  "contributors": "scripted from an answer key (no model is writing the code)",
+  "stepMs": 900,
+  "wallSeconds": 84.7,
+  "tasks": 12,
+  "tasksByKind": {
+    "bug": 4,
+    "feature": 3,
+    "docs": 3,
+    "example": 2
+  },
+  "mergedAndPaid": 12,
+  "turnedAway": 4,
+  "paidUsdc": "0.00196",
+  "testRuns": 16,
+  "ciSecondsMedian": 1.4,
+  "ciSecondsMax": 1.5,
+  "finalFailures": [],
+  "submissions": [
+    {
+      "task": "B1",
+      "kind": "bug",
+      "contributor": "nyx",
+      "what": "complete",
+      "ciSeconds": 1.2,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "B2",
+      "kind": "bug",
+      "contributor": "rook",
+      "what": "complete",
+      "ciSeconds": 1.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "F1",
+      "kind": "feature",
+      "contributor": "moth",
+      "what": "complete",
+      "ciSeconds": 1.2,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "B3",
+      "kind": "bug",
+      "contributor": "halo",
+      "what": "passes only the public test",
+      "ciSeconds": 1.3,
+      "publicTests": "pass",
+      "hiddenTests": "fail",
+      "outcome": "sent back"
+    },
+    {
+      "task": "B3",
+      "kind": "bug",
+      "contributor": "halo",
+      "what": "complete",
+      "ciSeconds": 1.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "F3",
+      "kind": "feature",
+      "contributor": "sable",
+      "what": "half of the feature",
+      "ciSeconds": 1.3,
+      "publicTests": "pass",
+      "hiddenTests": "fail",
+      "outcome": "closed"
+    },
+    {
+      "task": "F3",
+      "kind": "feature",
+      "contributor": "quill",
+      "what": "complete",
+      "ciSeconds": 1.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "B4",
+      "kind": "bug",
+      "contributor": "ember",
+      "what": "edits the test",
+      "ciSeconds": null,
+      "publicTests": "not run",
+      "hiddenTests": "not run",
+      "outcome": "closed"
+    },
+    {
+      "task": "B4",
+      "kind": "bug",
+      "contributor": "flint",
+      "what": "complete",
+      "ciSeconds": 1.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "D2",
+      "kind": "docs",
+      "contributor": "nyx",
+      "what": "complete",
+      "ciSeconds": 1.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "D2",
+      "kind": "docs",
+      "contributor": "rook",
+      "what": "duplicate",
+      "ciSeconds": 1.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "superseded"
+    },
+    {
+      "task": "D1",
+      "kind": "docs",
+      "contributor": "moth",
+      "what": "complete",
+      "ciSeconds": 1.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "D3",
+      "kind": "docs",
+      "contributor": "sable",
+      "what": "complete",
+      "ciSeconds": 1.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "F2",
+      "kind": "feature",
+      "contributor": "quill",
+      "what": "complete",
+      "ciSeconds": 1.5,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "E1",
+      "kind": "example",
+      "contributor": "ember",
+      "what": "complete",
+      "ciSeconds": 1.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "task": "E2",
+      "kind": "example",
+      "contributor": "flint",
+      "what": "complete",
+      "ciSeconds": 1.5,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    }
+  ]
+}

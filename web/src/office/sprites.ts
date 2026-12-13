@@ -2,7 +2,7 @@
  * All the pixel art, drawn in code so there are no image files to ship.
  * Sprites are built once into small canvases and blitted each frame.
  */
-import { GH, GW, HUB, ORIGIN, ROOMS, ROOM_H, TH, TW, WALL, WORLD, iso, roomAt } from "./layout";
+import { GH, GW, HUB, ORIGIN, TH, TW, WALL, WORLD, iso } from "./layout";
 
 export interface Sprite {
   canvas: HTMLCanvasElement;
@@ -155,7 +155,7 @@ export function props() {
     ctx.fillRect(cx - 1, baseY - 11, 2, 2);
   };
   const made: Record<string, Sprite> = {};
-  for (const room of ROOMS) made[`desk:${room.key}`] = box(0.95, 0.6, 8, "#c9a26b", monitor(room.color), 12);
+  made.desk = box(0.95, 0.6, 8, "#c9a26b", monitor("#7ad7f0"), 12);
   made.review = box(1.7, 0.8, 9, "#8a6a4a", (ctx, cx, baseY) => {
     ctx.fillStyle = "#fffdf2";
     ctx.fillRect(cx - 9, baseY - 12, 7, 4);
@@ -233,19 +233,10 @@ export function background(): HTMLCanvasElement {
   // floor
   for (let y = 0; y < GH; y++) {
     for (let x = 0; x < GW; x++) {
-      const room = roomAt(x, y);
-      const alt = (x + y) % 2;
       const p = iso(x + 0.5, y + 0.5);
-      diamond(ctx, p.x, p.y, room ? room.floor[alt]! : alt ? "#e3ddcf" : "#dbd4c4");
-    }
-  }
-  // a coloured threshold where each room meets the corridor
-  for (const room of ROOMS) {
-    const edgeY = room.y0 === 0 ? ROOM_H - 1 : room.y0;
-    for (let x = room.x0; x < room.x0 + room.w; x++) {
-      const p = iso(x + 0.5, edgeY + 0.5);
-      ctx.fillStyle = room.color;
-      for (let i = 0; i < 16; i++) ctx.fillRect(room.y0 === 0 ? p.x - 16 + i : p.x + i, room.y0 === 0 ? p.y + Math.floor(i / 2) : p.y - 8 + Math.floor(i / 2), 1, 2);
+      const lane = y >= 5 && y < 9;
+      const alt = (x + y) % 2;
+      diamond(ctx, p.x, p.y, lane ? (alt ? "#e3ddcf" : "#dbd4c4") : alt ? "#efe6d2" : "#e8dec7");
     }
   }
   // front edge of the floor slab
@@ -299,16 +290,15 @@ export function background(): HTMLCanvasElement {
     const px = ORIGIN.x + dx;
     const py = ORIGIN.y + Math.floor(dx / 2);
     column(px, py, t, false);
-    const room = ROOMS.find((r) => r.y0 === 0 && t > r.x0 + 1.2 && t < r.x0 + r.w - 1.2);
-    if (room) {
-      const frame = t - room.x0 - 1.2 < 0.1 || room.x0 + room.w - 1.2 - t < 0.1 || Math.abs(((t - room.x0 - 1.2) % 2.2) - 2.2) < 0.08;
+    // a row of windows, with a gap for the door
+    const pane = (t - 0.8) % 3;
+    if (t > 0.8 && t < GW - 0.6 && pane < 2.3 && (t < 9 || t > 11)) {
+      const frame = pane < 0.1 || pane > 2.2 || Math.abs(pane - 1.15) < 0.06;
       ctx.fillStyle = frame ? "#fffdf2" : "#9fdcf2";
       ctx.fillRect(px, py - WALL + 8, 1, 14);
       ctx.fillStyle = "#fffdf2";
       ctx.fillRect(px, py - WALL + 7, 1, 1);
       ctx.fillRect(px, py - WALL + 22, 1, 1);
-      ctx.fillStyle = room.color;
-      ctx.fillRect(px, py - WALL + 1, 1, 3);
     }
     if (t > 9.5 && t < 10.5) {
       // the door

@@ -1,0 +1,206 @@
+[
+ {
+  "id": "B1",
+  "kind": "bug",
+  "units": 50,
+  "title": "WOTS signatures can be forged by hashing the chains forward",
+  "goal": "`digits()` never adds up the checksum, so the checksum digits are always zero. Anyone holding one signature can then sign any digest whose digits are all at least as large. Make the checksum real.",
+  "scope": [
+   "src/wots.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/wots.ts",
+    "fixed": "  for (const d of out) checksum += w - 1 - d;\n  for (let i = len2 - 1; i >= 0; i--) out.push(Math.floor(checksum / w ** i) % w);\n",
+    "published": "  for (let i = len2 - 1; i >= 0; i--) out.push(Math.floor(checksum / w ** i) % w);\n"
+   }
+  ]
+ },
+ {
+  "id": "B2",
+  "kind": "bug",
+  "units": 50,
+  "title": "The Merkle tree signs every message with the same one-time key",
+  "goal": "`sign()` reads the next leaf but never moves on, so leaf 0 signs everything. Two signatures from one WOTS key are enough to forge. Each call must use a fresh leaf.",
+  "scope": [
+   "src/merkle.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/merkle.ts",
+    "fixed": "  tree.nextIndex++;\n  const path = Array.from({ length: tree.height }, (_, h) => tree.nodes[h]![(index >> h) ^ 1]!);\n",
+    "published": "  const path = Array.from({ length: tree.height }, (_, h) => tree.nodes[h]![(index >> h) ^ 1]!);\n"
+   }
+  ]
+ },
+ {
+  "id": "B3",
+  "kind": "bug",
+  "units": 20,
+  "title": "Lamport verify accepts an empty signature",
+  "goal": "`verify()` loops over whatever signature it is given, so a signature with no elements passes. A signature must have exactly one element per digest bit.",
+  "scope": [
+   "src/lamport.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/lamport.ts",
+    "fixed": "  if (signature.length !== BITS) return false;\n  for (let i = 0; i < signature.length; i++) {\n",
+    "published": "  for (let i = 0; i < signature.length; i++) {\n"
+   }
+  ]
+ },
+ {
+  "id": "B4",
+  "kind": "bug",
+  "units": 20,
+  "title": "A used-up Merkle tree keeps signing",
+  "goal": "Once every leaf is used, `sign()` should throw an error that says the tree is exhausted. Today it returns a broken signature instead.",
+  "scope": [
+   "src/merkle.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/merkle.ts",
+    "fixed": "  if (tree.nextIndex >= tree.nodes[0]!.length) throw new Error(\"tree exhausted: every one-time key has been used\");\n  const index = tree.nextIndex;\n",
+    "published": "  const index = tree.nextIndex;\n"
+   }
+  ]
+ },
+ {
+  "id": "F1",
+  "kind": "feature",
+  "units": 10,
+  "title": "Lamport keys from a seed",
+  "goal": "Add `lamport.keyFromSeed(seed)` so a key can be backed up as 32 bytes, the way `wots.keyFromSeed` already works. `generateKey()` should use it with a random seed.",
+  "scope": [
+   "src/lamport.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/lamport.ts",
+    "fixed": "/** The same seed always gives the same key, so a key can be backed up as 32 bytes. */\nexport function keyFromSeed(seed: Uint8Array): LamportKey {\n  const secret = [0, 1].map((bit) => Array.from({ length: BITS }, (_, i) => prf(seed, `lamport${bit}`, i)));\n  return { secret, public: secret.map((row) => row.map((s) => sha256(s))) };\n}\n\nexport const generateKey = (): LamportKey => keyFromSeed(randomSeed());\n\n",
+    "published": "export function generateKey(): LamportKey {\n  const seed = randomSeed();\n  const secret = [0, 1].map((bit) => Array.from({ length: BITS }, (_, i) => prf(seed, `lamport${bit}`, i)));\n  return { secret, public: secret.map((row) => row.map((s) => sha256(s))) };\n}\n\n"
+   }
+  ]
+ },
+ {
+  "id": "F2",
+  "kind": "feature",
+  "units": 5,
+  "title": "Tell the caller how many signatures a tree has left",
+  "goal": "Add `merkle.remaining(tree)`: the number of unused leaves. Wallets need it to warn before a tree runs out.",
+  "scope": [
+   "src/merkle.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/merkle.ts",
+    "fixed": "  return index === 0 && equal(node, root);\n}\n\n/** How many signatures the tree has left. */\nexport const remaining = (tree: Tree) => tree.nodes[0]!.length - tree.nextIndex;\n",
+    "published": "  return index === 0 && equal(node, root);\n}\n"
+   }
+  ]
+ },
+ {
+  "id": "F3",
+  "kind": "feature",
+  "units": 20,
+  "title": "Support w = 4 and w = 256 in WOTS",
+  "goal": "`params()` only allows w = 16. Allow 4 and 256 as well, so callers can trade signature size against hashing time. Any other value must still be refused.",
+  "scope": [
+   "src/wots.ts"
+  ],
+  "changes": [
+   {
+    "file": "src/wots.ts",
+    "fixed": "if (w !== 4 && w !== 16 && w !== 256) throw",
+    "published": "if (w !== 16) throw"
+   }
+  ]
+ },
+ {
+  "id": "D1",
+  "kind": "docs",
+  "units": 5,
+  "title": "The README quickstart does not run",
+  "goal": "The first code block calls a function that no longer exists. Fix the README so every code block runs as written.",
+  "scope": [
+   "README.md"
+  ],
+  "changes": [
+   {
+    "file": "README.md",
+    "fixed": "const key = wots.generateKey();",
+    "published": "const key = wots.keygen();"
+   }
+  ]
+ },
+ {
+  "id": "D2",
+  "kind": "docs",
+  "units": 2,
+  "title": "The sizes table gives the wrong Lamport signature size",
+  "goal": "The table should match what `signatureBytes()` returns for every row.",
+  "scope": [
+   "README.md"
+  ],
+  "changes": [
+   {
+    "file": "README.md",
+    "fixed": "| Lamport | 8,192 |",
+    "published": "| Lamport | 4,096 |"
+   }
+  ]
+ },
+ {
+  "id": "D3",
+  "kind": "docs",
+  "units": 1,
+  "title": "Broken link to the security notes",
+  "goal": "The README links to a file that does not exist. Point it at the real one.",
+  "scope": [
+   "README.md"
+  ],
+  "changes": [
+   {
+    "file": "README.md",
+    "fixed": "(docs/security-notes.md)",
+    "published": "(docs/security.md)"
+   }
+  ]
+ },
+ {
+  "id": "E1",
+  "kind": "example",
+  "units": 5,
+  "title": "Example: sign one message and verify it",
+  "goal": "Add `examples/sign-and-verify.ts`. It exports `main(message?)`, signs the message with a WOTS key, prints the result, and returns true only if the signature verifies and a changed message does not.",
+  "scope": [
+   "examples/sign-and-verify.ts"
+  ],
+  "changes": [
+   {
+    "file": "examples/sign-and-verify.ts",
+    "fixed": "// Sign one message with a Winternitz one-time key and check the signature.\n//   npx tsx examples/sign-and-verify.ts\nimport { pathToFileURL } from \"node:url\";\nimport { wots } from \"../src/index.js\";\n\nexport function main(message = \"pay 5 USDC to alice\"): boolean {\n  const key = wots.generateKey();\n  const signature = wots.sign(key, message);\n  const valid = wots.verify(key.public, message, signature);\n  console.log(`signature: ${signature.length} chains, ${signature.length * 32} bytes`);\n  console.log(`valid: ${valid}`);\n  return valid && !wots.verify(key.public, message + \"!\", signature);\n}\n\nif (import.meta.url === pathToFileURL(process.argv[1] ?? \"\").href) main();\n",
+    "published": null
+   }
+  ]
+ },
+ {
+  "id": "E2",
+  "kind": "example",
+  "units": 8,
+  "title": "Example: a wallet that signs several payments",
+  "goal": "Add `examples/merkle-wallet.ts`. It exports `main(messages?)`, signs each message from one Merkle tree, and returns true only if every signature verifies against the root.",
+  "scope": [
+   "examples/merkle-wallet.ts"
+  ],
+  "changes": [
+   {
+    "file": "examples/merkle-wallet.ts",
+    "fixed": "// A wallet that can sign several times: one Merkle tree of one-time keys.\n//   npx tsx examples/merkle-wallet.ts\nimport { pathToFileURL } from \"node:url\";\nimport { merkle, randomSeed } from \"../src/index.js\";\n\nexport function main(messages = [\"first payment\", \"second payment\", \"third payment\"]): boolean {\n  const wallet = merkle.createTree(randomSeed(), 3); // 8 signatures\n  let ok = true;\n  for (const message of messages) {\n    const signature = merkle.sign(wallet, message);\n    const valid = merkle.verify(wallet.root, message, signature);\n    console.log(`leaf ${signature.index}: ${valid ? \"valid\" : \"INVALID\"}`);\n    ok &&= valid;\n  }\n  return ok;\n}\n\nif (import.meta.url === pathToFileURL(process.argv[1] ?? \"\").href) main();\n",
+    "published": null
+   }
+  ]
+ }
+]

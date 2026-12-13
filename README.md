@@ -40,20 +40,29 @@ make demo    # whole flow on a local chain, board at http://localhost:8787
 
 `make demo` starts anvil, deploys a mock USDC and the escrow, runs the real server with an in-memory GitHub, and plays the story: three issues get labelled, a requester agent pays three 402s, two pull requests are merged and paid, one issue is closed and refunded. Open the board while it runs.
 
-## Watch a bug bounty program run on it
+## Watch an open-source project run on it
 
 ```bash
 make setup
-npm run demo:bounty       # then open http://localhost:8787
+npm run demo:project      # then open http://localhost:8787
 ```
 
-`targets/` is a small bounty program in the style of Immunefi: four contracts that move USDC, twelve seeded bugs, and a reward for each by severity. The demo plays the whole program:
+`projects/hashwick` is a small fictional open-source library: hash-based (post-quantum) signatures in a few hundred lines of TypeScript. It is published with twelve open tasks of four kinds, and the demo plays the project's whole board:
 
-- The program posts one bounty per broken property and a sponsor funds each through x402.
-- Hunters claim bounties and open pull requests. Every submission is judged by a real `forge test` run, public tests and hidden fuzz tests both.
-- A fix that special-cases the public test, a pull request that edits the test, and a duplicate are all turned away. Twelve fixes are merged and paid from escrow.
+| Kind | Example task | How it is judged |
+| --- | --- | --- |
+| Bug | WOTS signatures can be forged by hashing the chains forward | A failing test turns green |
+| Feature | Support w = 4 and w = 256 | New tests pass, including a hidden one for every option |
+| Docs | The README quickstart does not run | The README's code blocks execute, its table matches the code, its links resolve |
+| Example | A wallet that signs several payments | The example runs and returns a valid result |
 
-The page is a pixel office driven by the server's live feed, with one room per contract; `#board` shows the same data as a plain board. The scenario is `server/sim/bounty.ts`, the judge is `server/sim/ci.ts`, and the last recorded run's numbers are in `benchmarks/`. GitHub is simulated and the chain is local; the server, the escrow and the test runs are real.
+- The maintainer posts the tasks and a sponsor funds each through x402.
+- Contributors claim tasks and open pull requests. Every submission is judged by a real run of the project's tests, public and hidden.
+- A fix that only passes the public test, half a feature, a pull request that edits the test, and a duplicate are all turned away. Twelve pull requests are merged and paid from escrow.
+
+The page is a pixel office driven by the server's live feed; `#board` shows the same data as a plain board. The scenario is `server/sim/project.ts`, the judge is `server/sim/ci.ts`, and the last recorded run's numbers are in `benchmarks/`.
+
+What is real and what is not: the server, the escrow, the funding call, the library and its tests are real. GitHub is simulated, the chain is local, and the contributors are scripted from an answer key in `server/sim/tasks.json`; no model is writing the code.
 
 ## Run it on Arc testnet
 
@@ -85,8 +94,8 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | `contracts/` | `IssueEscrow` and its tests | Solidity, Foundry, OpenZeppelin |
 | `server/` | 402 endpoint, webhook handler, attester, bot comments, read API | TypeScript, Hono, viem, zod, Octokit, Vitest |
 | `web/` | Pixel office and job board, both driven by the server's live feed | React, Vite, Tailwind, Motion, canvas |
-| `server/sim/` | Simulated GitHub, the 21 rule situations, the bounty program scenario and its CI | TypeScript |
-| `targets/` | The bounty program's four contracts with twelve seeded bugs, public and hidden property tests | Solidity, Foundry |
+| `server/sim/` | Simulated GitHub, the 21 rule situations, the open-source project scenario and its CI | TypeScript |
+| `projects/hashwick/` | The demo project: a small hash-based signature library published with twelve open tasks, public and hidden tests | TypeScript, Vitest |
 
 ## Design decisions and trade-offs
 
@@ -116,7 +125,7 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | `IssueEscrow` | 28 unit and fuzz tests, 2 invariants, 100% line and branch coverage | Pass |
 | Server flow on a local chain | 53 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
 | The workflow rules under load | `npm run sim`: 21 situations from `CONTRIBUTING.md` (races, abandoned claims, rewritten payout lines, out-of-scope pull requests, forged webhooks and more) run concurrently against the real server on a local chain, then every unit of money is traced. 400 stories on each of three seeds | Pass |
-| The bounty program | `server/test/bounty.test.ts`: as published exactly the 12 seeded properties fail; after the simulated program runs, all pass, 12 fixes are paid by severity, 4 bad submissions earn nothing, escrow ends empty | Pass |
+| The demo project | `server/test/project.test.ts`: as published exactly the 12 open tasks' tests fail; after the simulated project runs, all pass, 12 pull requests are paid, 4 bad submissions earn nothing, nothing is merged on a red run, escrow ends empty | Pass |
 | The smallest reward on Arc testnet | `harness/testnet-unit.ts`: a 0.00001 USDC task funded through Circle's facilitator and paid out | Pass |
 | Same flow on forks of Arc testnet and mainnet | `make test-fork` | Pass |
 | Buyer signature against real USDC on Arc | `make check-live` simulates the real `transferWithAuthorization` on both networks | Accepted |

@@ -12,8 +12,7 @@ contracts/broadcast/
 data/
 dist-demo/
 
-# scratch copy of targets/ that the simulated CI builds in
-.ci-targets/
-targets/out/
-targets/cache/
-targets/test/hidden/
+# scratch copy of the demo project that the simulated CI tests in
+.ci-hashwick/
+projects/hashwick/test/hidden/
+projects/hashwick/.vitest/

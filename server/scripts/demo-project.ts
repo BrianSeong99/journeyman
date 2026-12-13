@@ -1,18 +1,18 @@
 /**
- * A bug bounty program for USDC contracts, on your laptop: a local chain, the real
- * server, a simulated GitHub, and a real `forge test` run for every submission.
+ * An open-source project run on Journeyman, on your laptop: a local chain, the
+ * real server, a simulated GitHub, and a real test run for every pull request.
  * Open http://localhost:8787 to watch.
  *
- *   npm run demo:bounty                       (needs `anvil` and `forge` on PATH)
- *   RECORD=../web/src/recording.json BENCH=../benchmarks/bounty-run.json npm run demo:bounty
+ *   npm run demo:project                      (needs `anvil` from Foundry on PATH)
+ *   RECORD=../web/src/recording.json BENCH=../benchmarks/project-run.json npm run demo:project
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveBoard } from "../src/static.js";
 import type { BountyRecord, EventRecord } from "../src/store.js";
-import { playBounty, PROGRAM_REPO } from "../sim/bounty.js";
-import { Ci } from "../sim/ci.js";
+import { Ci, TASKS } from "../sim/ci.js";
+import { playProject, PROJECT_REPO } from "../sim/project.js";
 import { World } from "../sim/world.js";
 import { startAnvil } from "../test/helpers.js";
 
@@ -21,12 +21,12 @@ const PACE = Number(process.env.STEP_MS ?? 900);
 
 const anvil = await startAnvil(8545);
 const ci = new Ci();
-await ci.status(); // compile once so the first judged pull request is not slow
+await ci.status(); // warm the test runner so the first judged pull request is not slow
 const w = await World.create(8545, Math.random, 1);
-w.repo = PROGRAM_REPO;
+w.repo = PROJECT_REPO;
 const built = serveBoard(w.t.app);
 const server = serve({ fetch: w.t.app.fetch, port: PORT });
-console.log(`Journeyman bounty demo on http://localhost:${PORT}${built ? "" : "  (front end not built: run `npm run build` in web/)"}`);
+console.log(`Journeyman project demo on http://localhost:${PORT}${built ? "" : "  (front end not built: run `npm run build` in web/)"}`);
 
 type Frame = { dt: number; event: Omit<EventRecord, "id" | "at">; bounties: Partial<BountyRecord>[] };
 const frames: Frame[] = [];
@@ -44,7 +44,7 @@ w.t.store.onEvent((e) => {
 
 await new Promise((r) => setTimeout(r, Number(process.env.START_DELAY_MS ?? 3000)));
 const started = Date.now();
-const run = await playBounty(w, ci, PACE, (line) => {
+const run = await playProject(w, ci, PACE, (line) => {
   console.log(`\n▸ ${line}`);
   w.t.store.log("caption", line);
 });
@@ -61,28 +61,31 @@ if (process.env.RECORD) {
       return true;
     });
   }
-  writeFileSync(process.env.RECORD, JSON.stringify({ repo: PROGRAM_REPO, info: { network: "eip155:31337", explorerUrl: "", settler: "local", bountyLabel: "bounty" }, frames }));
+  writeFileSync(process.env.RECORD, JSON.stringify({ repo: PROJECT_REPO, info: { network: "eip155:31337", explorerUrl: "", settler: "local", bountyLabel: "bounty" }, frames }));
   console.log(`saved ${frames.length} frames to ${process.env.RECORD}`);
 }
 if (process.env.BENCH) {
-  const ciTimes = run.submissions.map((s) => s.ciSeconds).filter((s): s is number => s !== null);
+  const ciTimes = run.submissions.map((s) => s.ciSeconds).filter((s): s is number => s !== null).sort((a, b) => a - b);
+  const byKind = Object.fromEntries(["bug", "feature", "docs", "example"].map((k) => [k, TASKS.filter((t) => t.kind === k).length]));
   mkdirSync(dirname(process.env.BENCH), { recursive: true });
   writeFileSync(
     process.env.BENCH,
     JSON.stringify(
       {
-        scenario: "bug bounty program, 4 contracts, 12 seeded bugs",
+        scenario: "open-source project (Hashwick), 12 tasks of 4 kinds",
         chain: "local anvil node (not Arc)",
         github: "simulated",
+        contributors: "scripted from an answer key (no model is writing the code)",
         stepMs: PACE,
         wallSeconds: seconds,
-        bounties: Object.keys(run.issues).length,
-        fixedAndPaid: run.submissions.filter((s) => s.outcome === "merged and paid").length,
-        rejected: run.submissions.filter((s) => s.outcome !== "merged and paid").length,
+        tasks: TASKS.length,
+        tasksByKind: byKind,
+        mergedAndPaid: run.submissions.filter((s) => s.outcome === "merged and paid").length,
+        turnedAway: run.submissions.filter((s) => s.outcome !== "merged and paid").length,
         paidUsdc: w.amount(run.paidUnits),
-        forgeRuns: ci.runs,
-        ciSecondsMedian: ciTimes.sort((a, b) => a - b)[Math.floor(ciTimes.length / 2)],
-        ciSecondsMax: Math.max(...ciTimes),
+        testRuns: ci.runs,
+        ciSecondsMedian: ciTimes[Math.floor(ciTimes.length / 2)],
+        ciSecondsMax: ciTimes.at(-1),
         finalFailures: run.finalFailures,
         submissions: run.submissions,
       },

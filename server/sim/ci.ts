@@ -1,74 +1,94 @@
 /**
- * The simulated program's CI: applies a pull request's files to a scratch copy
- * of targets/ and runs the real `forge test` there, public and hidden tests both.
+ * The demo project's CI: applies a pull request's files to a scratch copy of
+ * projects/hashwick and runs its real test suite there, public and hidden tests both.
  */
 import { execFile } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import bugList from "./bugs.json" with { type: "json" };
+import taskList from "./tasks.json" with { type: "json" };
 
-export interface Bug {
+export interface TaskSpec {
   id: string;
-  target: string;
-  file: string;
-  severity: "critical" | "high" | "medium" | "low";
+  kind: "bug" | "feature" | "docs" | "example";
+  /** Reward in units of 0.00001 USDC. */
+  units: number;
   title: string;
-  impact: string;
-  test: string;
-  hiddenTest: string;
-  fixed: string;
-  vulnerable: string;
+  goal: string;
+  /** Files a pull request may change, relative to the project. */
+  scope: string[];
+  /** The answer key: what turns the published file into the finished one. `published: null` means the file does not exist yet. */
+  changes: { file: string; fixed: string; published: string | null }[];
 }
-export const BUGS = bugList as Bug[];
-/** Reward by severity, in units of 0.00001 USDC. */
-export const REWARD_UNITS = { critical: 50, high: 20, medium: 5, low: 1 } as const;
+export const TASKS = taskList as TaskSpec[];
+export const PROJECT_DIR = "projects/hashwick";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const TARGETS = join(ROOT, "targets");
-const WORK = join(ROOT, ".ci-targets");
+const PROJECT = join(ROOT, PROJECT_DIR);
+const WORK = join(ROOT, ".ci-hashwick");
+const SOURCE_DIRS = ["src", "examples", "docs"];
 
 export interface CiResult {
   green: boolean;
-  /** The public tests pass; only CI's hidden ones can still fail. */
+  /** The public tests pass; only CI's hidden ones still fail. */
   publicGreen: boolean;
   failed: string[];
   seconds: number;
 }
 
+function walk(dir: string, base = dir): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? walk(full, base) : [full.slice(base.length + 1)];
+  });
+}
+
 export class Ci {
-  /** The default branch: every file a pull request may touch. */
+  /** The default branch: every file a pull request may touch, by path inside the project. */
   readonly main = new Map<string, string>();
-  readonly fixed = new Set<string>();
+  readonly done = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   runs = 0;
 
   constructor() {
     rmSync(WORK, { recursive: true, force: true });
     mkdirSync(join(WORK, "test", "hidden"), { recursive: true });
-    mkdirSync(join(WORK, "src"), { recursive: true });
-    cpSync(join(TARGETS, "foundry.toml"), join(WORK, "foundry.toml"));
-    cpSync(join(TARGETS, "test"), join(WORK, "test"), { recursive: true, filter: (src) => !/[\\/]hidden([\\/]|$)/.test(src.slice(TARGETS.length)) });
-    cpSync(join(TARGETS, "hidden", "Hidden.t.sol"), join(WORK, "test", "hidden", "Hidden.t.sol"));
-    for (const dir of ["src", "test"]) {
-      for (const name of readdirSync(join(TARGETS, dir))) if (name.endsWith(".sol")) this.main.set(`${dir}/${name}`, readFileSync(join(TARGETS, dir, name), "utf8"));
+    for (const file of ["package.json", "vitest.config.ts"]) cpSync(join(PROJECT, file), join(WORK, file));
+    // CI keeps its own copy of the tests; a pull request cannot change what it is judged by.
+    for (const name of readdirSync(join(PROJECT, "test"))) if (name.endsWith(".test.ts")) cpSync(join(PROJECT, "test", name), join(WORK, "test", name));
+    cpSync(join(PROJECT, "hidden", "hidden.test.ts"), join(WORK, "test", "hidden", "hidden.test.ts"));
+    this.main.set("README.md", readFileSync(join(PROJECT, "README.md"), "utf8"));
+    for (const dir of [...SOURCE_DIRS, "test"]) {
+      for (const rel of walk(join(PROJECT, dir))) if (!rel.startsWith("hidden")) this.main.set(`${dir}/${rel}`, readFileSync(join(PROJECT, dir, rel), "utf8"));
     }
   }
 
-  private forge(files: Map<string, string>): Promise<{ failed: Set<string>; seconds: number }> {
+  private test(files: Map<string, string>): Promise<{ failed: Set<string>; seconds: number }> {
     const run = this.queue.then(
       () =>
         new Promise<{ failed: Set<string>; seconds: number }>((resolve, reject) => {
-          // CI always tests the submitted sources against its own copy of the tests.
-          for (const [path, content] of files) if (path.startsWith("src/")) writeFileSync(join(WORK, path), content);
+          for (const dir of SOURCE_DIRS) rmSync(join(WORK, dir), { recursive: true, force: true });
+          for (const [path, content] of files) {
+            if (path.startsWith("test/")) continue;
+            mkdirSync(dirname(join(WORK, path)), { recursive: true });
+            writeFileSync(join(WORK, path), content);
+          }
+          const report = join(WORK, ".result.json");
+          rmSync(report, { force: true });
           const started = Date.now();
           this.runs++;
-          execFile("forge", ["test", "--json"], { cwd: WORK, maxBuffer: 64 * 1024 * 1024 }, (_err, stdout, stderr) => {
-            const at = stdout.indexOf("{");
-            if (at < 0) return reject(new Error(`forge test produced no result: ${stderr.slice(0, 400)}`));
+          execFile(join(ROOT, "node_modules", ".bin", "vitest"), ["run", "--reporter=json", `--outputFile=${report}`], { cwd: WORK, maxBuffer: 64 * 1024 * 1024 }, (_err, _stdout, stderr) => {
+            let parsed: { testResults: { name: string; assertionResults: { title: string; status: string }[] }[] };
+            try {
+              parsed = JSON.parse(readFileSync(report, "utf8"));
+            } catch {
+              return reject(new Error(`the test run produced no report: ${stderr.slice(0, 400)}`));
+            }
             const failed = new Set<string>();
-            const suites = JSON.parse(stdout.slice(at)) as Record<string, { test_results: Record<string, { status: string }> }>;
-            for (const suite of Object.values(suites)) for (const [name, t] of Object.entries(suite.test_results)) if (t.status !== "Success") failed.add(name.split("(")[0]!);
+            for (const file of parsed.testResults) {
+              if (file.assertionResults.length === 0) failed.add(`could not load ${file.name.slice(WORK.length + 1)}`);
+              for (const t of file.assertionResults) if (t.status !== "passed") failed.add(t.title.split(":")[0]!);
+            }
             resolve({ failed, seconds: (Date.now() - started) / 1000 });
           });
         }),
@@ -77,24 +97,24 @@ export class Ci {
     return run;
   }
 
-  /** Would the default branch plus these changes satisfy the bounty for `bug`, without breaking anything that passes today? */
-  async check(bug: Bug, changes: Record<string, string>): Promise<CiResult> {
+  /** Would the default branch plus these changes finish `task`, without breaking anything that passes today? */
+  async check(task: TaskSpec, changes: Record<string, string>): Promise<CiResult> {
     const files = new Map([...this.main, ...Object.entries(changes)]);
-    const { failed, seconds } = await this.forge(files);
-    // Properties of bugs nobody has fixed yet are expected to fail.
-    const open = new Set(BUGS.filter((b) => b.id !== bug.id && !this.fixed.has(b.id)).flatMap((b) => [b.test, b.hiddenTest]));
+    const { failed, seconds } = await this.test(files);
+    // Tests for tasks nobody has finished yet are expected to fail.
+    const open = new Set(TASKS.filter((t) => t.id !== task.id && !this.done.has(t.id)).flatMap((t) => [t.id, `hidden ${t.id}`]));
     const counted = [...failed].filter((name) => !open.has(name));
-    return { green: counted.length === 0, publicGreen: counted.every((name) => name.includes("hidden")), failed: counted, seconds };
+    return { green: counted.length === 0, publicGreen: counted.every((name) => name.startsWith("hidden")), failed: counted, seconds };
   }
 
-  merge(bug: Bug, changes: Record<string, string>) {
+  merge(task: TaskSpec, changes: Record<string, string>) {
     for (const [path, content] of Object.entries(changes)) this.main.set(path, content);
-    this.fixed.add(bug.id);
+    this.done.add(task.id);
   }
 
   /** Every test on the default branch as it stands. */
   async status() {
-    const { failed, seconds } = await this.forge(this.main);
+    const { failed, seconds } = await this.test(this.main);
     return { failed: [...failed], seconds };
   }
 }

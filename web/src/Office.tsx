@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Bounty, Info, LedgerEvent } from "./api";
 import { Office as Engine, trim, type Label } from "./office/engine";
-import { roomOf } from "./office/layout";
+import { KINDS, bodyColor } from "./office/layout";
 
 /** The office: a pixel canvas for the room, with crisp text laid over it. */
 export function Office({ bounties, events, info, error }: { bounties: Bounty[]; events: LedgerEvent[]; info: Info; error: string | null }) {
@@ -108,7 +108,7 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
 
       <header className="office-panel office-title">
         <h1>Journeyman</h1>
-        <p>Bug bounties, paid on merge</p>
+        <p>Open-source tasks, paid on merge</p>
         <a href="#board">Open the board</a>
         <span> · {network || "Arc"}</span>
       </header>
@@ -123,18 +123,27 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
           <dd>{trim(stats.paid)}</dd>
         </div>
         <div>
-          <dt>Open bounties</dt>
+          <dt>Open tasks</dt>
           <dd>{stats.open}</dd>
         </div>
         <div>
-          <dt>Bugs fixed</dt>
+          <dt>Merged</dt>
           <dd>{stats.shipped}</dd>
         </div>
       </dl>
 
+      <ul className="office-panel office-legend" aria-label="Ticket colours">
+        {Object.values(KINDS).map((k) => (
+          <li key={k.name}>
+            <span className="office-chip" style={{ background: k.color }} />
+            {k.name}
+          </li>
+        ))}
+      </ul>
+
       <section className="office-panel office-feed" aria-label="Ledger">
         <h2>Ledger</h2>
-        {feed.length === 0 && <p>Waiting for the first bounty.</p>}
+        {feed.length === 0 && <p>Waiting for the first task.</p>}
         <ol>
           {feed.map((e) => (
             <li key={e.id}>{e.message.replace(/^[\w.-]+\/[\w.-]+/, "").replace(/0x([0-9a-fA-F]{4})[0-9a-fA-F]{32,}([0-9a-fA-F]{4})/g, "0x$1…$2")}</li>
@@ -142,13 +151,13 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
         </ol>
       </section>
 
-      <section className="office-panel office-payroll" aria-label="Hunters">
-        <h2>Hunters, USDC earned</h2>
-        {stats.payroll.length === 0 && <p>No bounty has been paid yet.</p>}
+      <section className="office-panel office-payroll" aria-label="Contributors">
+        <h2>Contributors, USDC earned</h2>
+        {stats.payroll.length === 0 && <p>Nobody has been paid yet.</p>}
         <ol>
           {stats.payroll.map(([name, p]) => (
             <li key={name}>
-              <span className="office-chip" style={{ background: roomOf(p.role).color }} />
+              <span className="office-chip" style={{ background: bodyColor(name) }} />
               <span>{name}</span>
               <b>{trim(p.total)}</b>
             </li>

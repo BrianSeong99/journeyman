@@ -23,7 +23,7 @@ export interface BountyRecord {
   payoutTx?: `0x${string}`;
   /** Task size from the issue form. */
   size?: "S" | "M" | "L";
-  /** What the task is about, from the issue form's Target field. */
+  /** The kind of task, from the issue form's Kind field: bug, feature, docs, example. */
   role?: string;
   severity?: "critical" | "high" | "medium" | "low";
   /** Login of the author whose merged pull request was paid. */

@@ -14,30 +14,27 @@ export interface Pt {
 }
 export const iso = (x: number, y: number): Pt => ({ x: Math.round(ORIGIN.x + ((x - y) * TW) / 2), y: Math.round(ORIGIN.y + ((x + y) * TH) / 2) });
 
-export interface Room {
-  key: string;
-  name: string;
-  color: string;
-  floor: [string, string];
-  x0: number;
-  y0: number;
-  w: number;
-}
-export const ROOM_H = 5;
-/** One room per contract in the bounty program's scope. */
-export const ROOMS: Room[] = [
-  { key: "splitter", name: "Splitter", color: "#4f7fe0", floor: ["#d5e0f6", "#c8d6f2"], x0: 0, y0: 0, w: 9 },
-  { key: "subscription", name: "Subscription", color: "#e9962b", floor: ["#f8e6c9", "#f4dcb6"], x0: 11, y0: 0, w: 9 },
-  { key: "stream", name: "Stream", color: "#2fa99b", floor: ["#cfeee9", "#bfe7e0"], x0: 0, y0: 9, w: 9 },
-  { key: "vouchers", name: "Vouchers", color: "#7667d6", floor: ["#dfdaf6", "#d2ccf2"], x0: 11, y0: 9, w: 9 },
-];
-export const roomOf = (role?: string) => ROOMS.find((r) => r.key === role) ?? ROOMS[0]!;
-export const roomAt = (x: number, y: number) => ROOMS.find((r) => x >= r.x0 && x < r.x0 + r.w && y >= r.y0 && y < r.y0 + ROOM_H);
+/** Ticket colour by kind of task. The office itself has no departments: one open floor. */
+export const KINDS: Record<string, { name: string; color: string }> = {
+  bug: { name: "Bug", color: "#e2543a" },
+  feature: { name: "Feature", color: "#4f7fe0" },
+  docs: { name: "Docs", color: "#2fa99b" },
+  example: { name: "Example", color: "#e9962b" },
+};
+export const kindOf = (role?: string) => KINDS[role ?? ""] ?? { name: role ?? "Task", color: "#8a8fa6" };
 
-/** Desk centres in a room; the worker stands at the near side of each, in view. */
-export const desks = (room: Room): Pt[] =>
-  [1.8, 3.8].flatMap((dy) => [1.6, 4.5, 7.4].map((dx) => ({ x: room.x0 + dx, y: room.y0 + dy })));
+/** Desk centres: two rows at the back and two at the front, with a lane down the middle from the door. */
+export const DESKS: Pt[] = [1.7, 3.7, 10.3, 12.3].flatMap((y) => [1.6, 4.6, 7.6, 12.4, 15.4, 18.4].map((x) => ({ x, y })));
+/** The worker stands at the near side of the desk, in view. */
 export const seatOf = (desk: Pt): Pt => ({ x: desk.x + 0.62, y: desk.y + 0.62 });
+
+const BODIES = ["#4f7fe0", "#dc5f95", "#2fa99b", "#7667d6", "#e9962b", "#5aa64b", "#c9584c", "#3d9bc4"];
+/** A worker's colour comes from its name, so it is the same on every visit. */
+export function bodyColor(name: string): string {
+  let h = 7;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return BODIES[h % BODIES.length]!;
+}
 
 export const HUB = {
   lane: 6.9,
@@ -49,7 +46,7 @@ export const HUB = {
   reviewer: { x: 14.8, y: 6.9 },
   queue: { x: 16.2, y: 7.6 },
   crate: { x: 18.4, y: 5.6 },
-  /** The door is in the back wall, in the gap between the two back rooms. */
+  /** The door is in the middle of the back wall. */
   door: { x: 10, y: 0.5 },
   backer: { x: 10, y: 1.3 },
 };
