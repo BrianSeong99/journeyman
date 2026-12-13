@@ -69,7 +69,8 @@ const token = process.env.GITHUB_TOKEN ?? execFileSync("gh", ["auth", "token"], 
 
 /** You: opens issues, merges and closes pull requests. */
 const octokit = new Octokit({ auth: token });
-const me = (await octokit.users.getAuthenticated()).data.login;
+const self = (await octokit.users.getAuthenticated()).data;
+const me = self.login;
 const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${line}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -108,14 +109,57 @@ if (!existsSync(join(clone, ".git"))) execFileSync("git", ["clone", "-q", proces
 git("fetch", "-q", "origin", "main");
 git("checkout", "-q", "-B", "main", "origin/main");
 
+// ---- chain and server ------------------------------------------------------
+const acct = { server: privateKeyToAccount(keys.deployer_server!), attester: privateKeyToAccount(keys.attester!), sponsor: privateKeyToAccount(keys.requester!) };
+const chain = chainFor(CHAIN_ID, RPC, EXPLORER);
+const { publicClient, wallet } = makeClients(chain, acct.server);
+const balance = (who: Hex) => publicClient.readContract({ address: USDC, abi: usdcAbi, functionName: "balanceOf", args: [who] });
+const escrow = new Escrow(publicClient, wallet, escrowAddress, USDC);
+const store = new Store();
+
+/** Closes what an interrupted run left open: demo issues (refunding any reward still in escrow), pull requests and branches. */
+async function closeUnfinished() {
+  const dry = process.env.NO_PUSH === "1";
+  const attester = new Attester(acct.attester, CHAIN_ID, escrowAddress);
+  const stale = await octokit.paginate(octokit.issues.listForRepo, { owner, repo, state: "open", labels: "demo", per_page: 100 });
+  for (const item of stale.filter((i) => !i.pull_request)) {
+    const id = bountyIdOf(REPO, item.number);
+    const onchain = await escrow.read(id);
+    if (dry) {
+      log(`#${item.number}: would be closed${onchain.status === "funded" ? `, refunding ${fromBaseUnits(onchain.amount)} USDC` : ""}`);
+      continue;
+    }
+    if (onchain.status === "funded") {
+      const tx = await escrow.refund(id, await attester.signRefund(id));
+      log(`#${item.number}: refunded ${fromBaseUnits(onchain.amount)} USDC to the sponsor (${tx})`);
+    }
+    const labels = ["bounty", "demo", ...(onchain.status === "funded" ? ["refunded"] : [])];
+    await octokit.issues.update({ owner, repo, issue_number: item.number, state: "closed", state_reason: "not_planned", labels });
+    log(`#${item.number}: closed, the run it belonged to did not finish`);
+  }
+  if (dry) return;
+  const pulls = await octokit.paginate(octokit.pulls.list, { owner, repo, state: "open", per_page: 100 });
+  for (const pr of pulls.filter((p) => p.head.ref.startsWith("demo/"))) {
+    await octokit.pulls.update({ owner, repo, pull_number: pr.number, state: "closed" });
+    log(`pull request #${pr.number}: closed`);
+  }
+  const refs = await octokit.paginate(octokit.git.listMatchingRefs, { owner, repo, ref: "heads/demo/", per_page: 100 });
+  for (const r of refs) await octokit.git.deleteRef({ owner, repo, ref: r.ref.replace(/^refs\//, "") }).catch(() => {});
+  if (refs.length) log(`${refs.length} leftover demo branches deleted`);
+}
+
 // ---- reopening the tasks ---------------------------------------------------
 if (RESET) {
   // Puts demo/hashwick back to its published state, with all twelve tasks open, by copying
   // the untouched starting copy over it. The judge and the note in its README are kept.
+  // Whatever an unfinished run left behind is closed first, and its locked rewards refunded.
+  await closeUnfinished();
   const from = join(clone, "projects", "hashwick");
   const to = join(clone, PROJECT_DIR);
   const note = /\*\*This project is a demo target\.\*\*[^\n]*/;
-  const liveNote = note.exec(readFileSync(join(to, "README.md"), "utf8"))?.[0];
+  let liveNote = note.exec(readFileSync(join(to, "README.md"), "utf8"))?.[0];
+  // The kept note is taken from the solved README, so undo any task's fix that landed inside it.
+  for (const t of TASKS) for (const c of t.changes) if (liveNote && c.file === "README.md" && c.published !== null) liveNote = liveNote.replace(c.fixed, c.published);
   for (const part of ["src", "examples", "docs", "test", "hidden"]) {
     rmSync(join(to, part), { recursive: true, force: true });
     if (existsSync(join(from, part))) cpSync(join(from, part), join(to, part), { recursive: true });
@@ -126,7 +170,7 @@ if (RESET) {
   if (git("status", "--porcelain") === "") {
     log("demo/hashwick is already in its starting state");
   } else {
-    git("-c", `user.name=${process.env.GIT_NAME ?? git("log", "-1", "--format=%an")}`, "-c", `user.email=${process.env.GIT_EMAIL ?? git("log", "-1", "--format=%ae")}`, "commit", "-q", "-m", "Reopen the demo project's twelve tasks for another live run");
+    git("-c", `user.name=${process.env.GIT_NAME ?? self.name ?? me}`, "-c", `user.email=${process.env.GIT_EMAIL ?? `${self.id}+${me}@users.noreply.github.com`}`, "commit", "-q", "-m", "Reopen the demo project's twelve tasks for another live run");
     if (process.env.NO_PUSH === "1") log("reset committed in the working clone; not pushed (NO_PUSH=1)");
     else {
       git("push", "-q", "origin", "main");
@@ -136,13 +180,6 @@ if (RESET) {
   process.exit(0);
 }
 
-// ---- chain and server ------------------------------------------------------
-const acct = { server: privateKeyToAccount(keys.deployer_server!), attester: privateKeyToAccount(keys.attester!), sponsor: privateKeyToAccount(keys.requester!) };
-const chain = chainFor(CHAIN_ID, RPC, EXPLORER);
-const { publicClient, wallet } = makeClients(chain, acct.server);
-const balance = (who: Hex) => publicClient.readContract({ address: USDC, abi: usdcAbi, functionName: "balanceOf", args: [who] });
-const escrow = new Escrow(publicClient, wallet, escrowAddress, USDC);
-const store = new Store();
 settings.mention = false; // the contributors are not GitHub users; never notify strangers who share a name
 
 /**
@@ -292,8 +329,9 @@ const before = { sponsor: await balance(acct.sponsor.address), server: await bal
 log(`repository ${fullName}; you are ${me}`);
 log(separate ? `bot: ${botName}; contributors: ${agents.map((a) => a.login).join(", ")}` : "one account does everything (no Apps found in server/.apps; see scripts/create-apps.ts)");
 log(`Arc testnet: sponsor holds ${fromBaseUnits(before.sponsor)} USDC, server ${fromBaseUnits(before.server)}, escrow ${fromBaseUnits(before.escrow)}`);
-if (CHECK) {
-  // Read-only: prove each identity can see the repository, and that the money is there.
+{
+  // Read-only, and done before every run: prove each identity can see the repository, that the
+  // money is there, and that every task can still be solved from what is on main.
   const problems: string[] = [];
   const can = async (who: string, o: Octokit) => {
     try {
@@ -317,9 +355,17 @@ if (CHECK) {
   const open = (await new Ci(PROJECT_DIR, clone).status()).failed.filter((name) => !name.startsWith("hidden"));
   log(`  ${PROJECT_DIR} on main has ${open.length} open task${open.length === 1 ? "" : "s"}`);
   if (open.length !== TASKS.length) problems.push(`${PROJECT_DIR} needs all ${TASKS.length} tasks open to start; run again with --reset to reopen them`);
+  for (const t of TASKS)
+    for (const c of t.changes) {
+      const path = join(clone, PROJECT_DIR, c.file);
+      if (c.published === null ? existsSync(path) : !existsSync(path) || !readFileSync(path, "utf8").includes(c.published))
+        problems.push(`${t.id} cannot be solved: ${PROJECT_DIR}/${c.file} on main is not in its starting state; run again with --reset`);
+    }
   for (const p of problems) log(`  FAIL  ${p}`);
-  log(problems.length ? "not ready" : `ready: ${TASKS.length} issues and about 15 pull requests would be created on ${fullName}`);
-  process.exit(problems.length ? 1 : 0);
+  if (CHECK || problems.length) {
+    log(problems.length ? "not ready; nothing was created" : `ready: ${TASKS.length} issues and about 15 pull requests would be created on ${fullName}`);
+    process.exit(problems.length ? 1 : 0);
+  }
 }
 const wanted = [...(parse(readFileSync(join(REPO_ROOT, ".github", "labels.yml"), "utf8")) as { name: string; color: string; description?: string }[]), { name: "demo", color: "c5def5", description: "Part of the Journeyman live demo run" }];
 const have = new Set((await octokit.paginate(octokit.issues.listLabelsForRepo, { owner, repo, per_page: 100 })).map((l) => l.name));
