@@ -21,6 +21,6 @@
     "adopt": "npm run adopt --workspace server --",
     "labels": "npm run labels --workspace server --",
     "fund": "npm run fund --workspace server --",
-    "studio": "cd contracts && forge build && cd .. && npm run build:web && npm run studio --workspace server"
+    "studio": "cd contracts && forge build && cd .. && npm run build:web && npm run studio --workspace server --"
   }
 }

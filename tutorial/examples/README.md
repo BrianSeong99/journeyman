@@ -1,70 +1,45 @@
 # Try the studio
 
-The studio is the fastest way to see the whole idea: describe what you want built, and it becomes funded tasks that contributors can pick up.
+The studio is the whole idea on one page: paste a GitHub issue, put USDC on it, read the proposals that come back, assign one, and pay when you merge.
 
 ```bash
 npm run studio          # then open http://localhost:8787/#studio
 ```
 
-It runs on your laptop with no keys and no accounts. The server, the escrow contract and the x402 payments are the real code. GitHub is a stand-in, so nothing is posted to github.com.
-
 ## The flow
 
-1. **Paste a repository.** A GitHub link, or pick one of the two built-in examples.
-2. **Describe what you want.** A PRD, a feature list or a paragraph.
-3. **Review the plan.** Milestones and tasks appear on the right. Click a task to see its goal, the command that decides it's done, and the files in scope.
-4. **Post and fund all.** Each task is created with a paid call: the server answers `402`, the sponsor wallet signs a USDC authorization, and the reward is locked in escrow.
-5. **Bring in demo contributors.** Scripted contributors claim tasks and open pull requests.
-6. **Merge.** Each merge releases that task's reward from escrow to the contributor.
+1. **Paste an issue link** in the chat, for example `https://github.com/owner/name/issues/12`.
+2. **Name the reward.** The issue is funded with one paid call: the server answers `402`, the sponsor wallet signs a USDC authorization, and the reward is locked in escrow.
+3. **Proposals arrive.** The task is listed on an open feed (`GET /api/tasks`). Three contributors read it and each proposes an approach in their own style: smallest change, test first, thorough.
+4. **Assign one.** That contributor claims the task and starts work.
+5. **Review the pull request and merge.** The merge releases the reward from escrow to the contributor's wallet.
 
-Use the **Board / Office** switch at the top right to watch the same project as a table or as the pixel office.
+Use the **Board / Office** switch at the top right to watch the same tasks as a table or as the pixel office.
 
-## Briefs to paste
+## Two modes
 
-Use any GitHub link for the repository, for example `https://github.com/you/notes`.
+| | `npm run studio` | `npm run studio -- --live` |
+| --- | --- | --- |
+| GitHub | A stand-in. Nothing is posted. The issue's real title is read if the repository is public | Real comments and pull requests on the issue's repository |
+| Chain | A local chain | Arc testnet, settled by Circle's x402 facilitator |
+| Proposals | Scripted, one per style | Written by a model that reads the repository |
+| The work | A placeholder pull request | A model edits a working copy; the change is pushed as a real pull request |
+| Needs | Node 22 and Foundry | Also: the GitHub CLI signed in, testnet keys, and the Claude Code CLI (`claude`) |
 
-A command-line tool:
+Start with local mode. It needs no keys and shows every step.
 
-```text
-- A CLI that adds a note with a timestamp
-- Search notes by keyword
-- Export all notes to Markdown
-- Write a README with install steps
-```
-
-A small web service:
-
-```text
-A URL shortener. POST /links takes a long URL and returns a short code.
-GET /:code redirects. Reject URLs that are not http or https.
-Count the visits per code and expose them at GET /links/:code/stats.
-Document the API with one curl example per endpoint.
-```
-
-A library:
-
-```text
-A TypeScript library that parses and formats money amounts without floats.
-Parse "12.50 USDC" into base units. Format base units back with a chosen
-number of decimals. Refuse amounts with too many decimal places.
-Add property tests that parsing then formatting returns the input.
-```
-
-## How the plan is made
-
-| Situation | What plans the brief |
-| --- | --- |
-| You picked a built-in example | A plan written by hand, with a "done when" command per task |
-| `ANTHROPIC_API_KEY` is set | A model reads the brief and returns milestones and tasks |
-| Neither | A plain split: one task per bullet or sentence. Good enough to try the flow, not a real plan |
-
-To plan with a model:
+## Live mode
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-… npm run studio
+KEYS_FILE=/path/to/testnet-keys.json npm run studio -- --live
 ```
 
-The planner's instructions and its output format are in [server/studio/plan.ts](../../server/studio/plan.ts). The two examples are in [server/studio/examples.ts](../../server/studio/examples.ts); add your own there.
+Use it on a repository you have write access to, and on an issue you are happy to have a pull request opened for.
+
+- **Who posts.** If the GitHub Apps from `npm run apps` are installed on the repository, the escrow bot and each contributor post as themselves. Otherwise they post through your account, and each comment says so.
+- **What the model may do.** To write a proposal it can only read files. To do the work it can read and edit files in a temporary clone; it cannot run commands. The studio makes the commit and opens the pull request.
+- **You stay in charge of the merge.** Merge in the studio or on GitHub. Either way the reward is released only after the merge.
+- **The wallets.** Contributor wallets are derived from their names for the demo. On testnet that is fine; a real contributor would name their own wallet in the pull request.
 
 ## Prompts for a coding agent
 
@@ -73,28 +48,27 @@ Start it and explain it:
 ```text
 In this repository run `npm run studio` in the background and tell me the
 URL. Then read server/scripts/studio.ts and explain what happens, step by
-step, when I click "Post and fund all".
+step, between pasting an issue link and the contributor being paid.
 ```
 
-Add your own example project:
+Add a contributor with a different style:
 
 ```text
-Add a third example to server/studio/examples.ts for a project I describe:
-<your idea>. Two milestones, three tasks each. Every task needs one command
-in "doneWhen", a list of files in scope, a size and a reward between 0.01
-and 0.20 USDC. Then restart the studio and confirm it appears as a button.
+Open server/studio/agents.ts. Add a fourth contributor called "wren" whose
+style is "Performance first". Write its brief and its scripted proposal, then
+restart the studio and confirm four proposals arrive for a task.
 ```
 
-Change how tasks are planned:
+Be the contributor yourself:
 
 ```text
-Open server/studio/plan.ts. The SYSTEM prompt tells the model how to break a
-brief into tasks. Change it so every milestone ends with a Docs task, and
-show me the diff.
+The Journeyman studio is running on localhost:8787. Fetch /api/tasks, pick a
+task, and write the proposal you would send: approach, files, the command
+that shows it's done, and the main risk, in under 120 words.
 ```
 
 ## What this demo does not do
 
-- It does not post to a real repository. For that, follow [steps 6 to 8 of the tutorial](../README.md).
-- The contributors are scripted. They claim and open pull requests, but they don't write code.
-- There is no bidding. A task goes to whoever's pull request you merge.
+- There is no price bidding yet. The reward is fixed when you fund the issue, and contributors compete on approach.
+- Assignment is enforced by the studio, not by the contract. The contract pays whichever pull request is merged.
+- In local mode the contributors are scripted and write no code.

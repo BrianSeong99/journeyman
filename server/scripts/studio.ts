@@ -1,60 +1,117 @@
 /**
- * The studio: paste a repository and a brief, get milestones and tasks, fund each
- * task with an x402 payment, and watch contributors take them. Chat on the left,
- * the project board on the right.
+ * The studio: paste a GitHub issue, put USDC on it, read the proposals contributors
+ * send back, assign one, and pay when you merge their pull request.
+ * Chat on the left, the task board on the right.
  *
- *   npm run studio          then open http://localhost:8787/#studio
+ *   npm run studio             local: a local chain and a stand-in GitHub. Nothing is posted.
+ *   npm run studio -- --live   live: real comments and pull requests on your repository,
+ *                              real USDC on Arc testnet, proposals and code written by a
+ *                              model through the Claude Code CLI.
  *
- * It runs like the sandbox: the real server and escrow contract on a local chain,
- * with a stand-in for GitHub. Nothing is posted to github.com. Set
- * ANTHROPIC_API_KEY to have a model plan any brief; without it the two built-in
- * examples have full plans and other briefs get a plain split.
+ * Then open http://localhost:8787/#studio
+ *
+ * Live mode needs: the GitHub CLI signed in (`gh auth token`), testnet keys in
+ * server/.testnet-keys.json (or KEYS_FILE), and `claude` on your PATH. If the
+ * GitHub Apps from `npm run apps` are installed on the repository, the bot and the
+ * contributors post as themselves; otherwise they post through your account.
  */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { privateKeyToAccount } from "viem/accounts";
+import { Octokit } from "@octokit/rest";
+import type { Hono } from "hono";
+import { keccak256, toHex, type Hex } from "viem";
+import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { usdcAbi } from "../src/abi.js";
+import { createApp } from "../src/app.js";
+import { Attester } from "../src/attester.js";
+import { chainFor, Escrow, makeClients } from "../src/chain.js";
 import { payFetch } from "../src/client.js";
+import { OctokitGitHub } from "../src/github.js";
+import { botEmail, botLogin, findInstallation, installationToken, type AppCredentials } from "../src/github-app.js";
 import { fromBaseUnits, toBaseUnits } from "../src/ids.js";
+import { settings } from "../src/messages.js";
+import { BountyService } from "../src/service.js";
+import { CircleFacilitatorSettler } from "../src/settle/circle.js";
 import { serveBoard } from "../src/static.js";
-import { b64decode, HEADER_REQUIRED, type PaymentRequirements } from "../src/x402.js";
-import { prBody, World } from "../sim/world.js";
-import { EXAMPLES, type PlannedTask } from "../studio/examples.js";
-import { issueBody, makePlan } from "../studio/plan.js";
-import { KEYS, startAnvil } from "../test/helpers.js";
+import { Store } from "../src/store.js";
+import { HEADER_REQUIRED } from "../src/x402.js";
+import { claude, hasClaude, PERSONAS, proposalPrompt, scriptedProposal, workPrompt, type Persona } from "../studio/agents.js";
+import { KEYS, setup, startAnvil } from "../test/helpers.js";
 
+const LIVE = process.argv.includes("--live");
 const PORT = Number(process.env.PORT ?? 8787);
 const BASE = `http://localhost:${PORT}`;
-const PACE = Number(process.env.STEP_MS ?? 1600);
+const PACE = Number(process.env.STEP_MS ?? 1800);
 const json = { "content-type": "application/json" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const say = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${line}`);
-/** A line shown under the office view. */
-const caption = (line: string) => w.t.store.log("caption", line);
+const walletOf = (name: string): Hex => privateKeyToAccount(keccak256(toHex(`sim-wallet:${name}`))).address;
 
-const anvil = await startAnvil(8545);
-const w = await World.create(8545, Math.random, 0);
-const sponsor = privateKeyToAccount(KEYS.requester);
-
-interface Project {
-  repo: string;
-  brief: string;
-  tasks: { issue: number; milestone: string; kind: string; size: string }[];
-  agents: "idle" | "working" | "done";
+interface Proposal {
+  by: string;
+  style: string;
+  text: string;
+  url?: string;
 }
-const projects = new Map<string, Project>();
-const repoName = (input: string) => {
-  const m = /(?:github\.com[/:])?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(input.trim());
-  if (!m) throw new Error("That doesn't look like a GitHub repository. Use a link like https://github.com/owner/name");
-  return `${m[1]}/${m[2]}`.toLowerCase();
+interface Task {
+  repo: string;
+  issue: number;
+  title: string;
+  body: string;
+  url: string;
+  state: "new" | "funded" | "proposing" | "proposed" | "working" | "review" | "paid" | "failed";
+  reward?: string;
+  proposals: Proposal[];
+  assignee?: string;
+  pull?: { number: number; url: string; summary?: string };
+  error?: string;
+}
+
+/** What differs between the local stand-in and the real thing. */
+interface Driver {
+  app: Hono;
+  store: Store;
+  sponsor: PrivateKeyAccount;
+  banner: string[];
+  readIssue(repo: string, issue: number): Promise<{ title: string; body: string; url: string }>;
+  /** Marks the issue as a task and tells the server about it. */
+  open(task: Task): Promise<void>;
+  propose(task: Task, p: Persona): Promise<Proposal>;
+  /** The maintainer assigns the task, and the contributor claims it. */
+  assign(task: Task, p: Persona): Promise<void>;
+  /** The contributor does the work and opens a pull request. */
+  work(task: Task, p: Persona): Promise<NonNullable<Task["pull"]>>;
+  merge(task: Task): Promise<void>;
+  /** True once the pull request has been merged outside the studio. */
+  mergedElsewhere?(task: Task): Promise<boolean>;
+  stop(): void;
+}
+
+const driver = LIVE ? await live() : await local();
+const tasks = new Map<string, Task>();
+const key = (repo: string, issue: number) => `${repo}#${issue}`;
+const caption = (line: string) => driver.store.log("caption", line);
+const parseLink = (input: string) => {
+  const m = /(?:github\.com\/)?([\w.-]+)\/([\w.-]+)(?:\/issues\/|#)(\d+)/.exec(input.trim());
+  if (!m) throw new Error("Paste a link to a GitHub issue, like https://github.com/owner/name/issues/12");
+  return { repo: `${m[1]}/${m[2]}`.toLowerCase(), issue: Number(m[3]) };
 };
-/** The stand-in GitHub holds one repository at a time; point it at the one being acted on. */
-const inRepo = async <T>(repo: string, fn: () => Promise<T>) => {
-  w.repo = repo;
-  return fn();
+const find = (body: Record<string, unknown>) => {
+  const task = tasks.get(key(String(body.repo), Number(body.issue)));
+  if (!task) throw new Error("That task is not in the studio yet");
+  return task;
 };
-const CAST = ["nyx", "rook", "moth", "halo", "quill"];
+const fail = (task: Task, err: unknown) => {
+  task.state = "failed";
+  task.error = err instanceof Error ? err.message : String(err);
+  say(`${key(task.repo, task.issue)} failed: ${task.error}`);
+};
 
 const route = (path: string, fn: (body: Record<string, unknown>) => Promise<unknown>) =>
-  w.t.app.post(path, async (c) => {
+  driver.app.post(path, async (c) => {
     try {
       return c.json((await fn((await c.req.json().catch(() => ({}))) as Record<string, unknown>)) as object);
     } catch (err) {
@@ -62,101 +119,324 @@ const route = (path: string, fn: (body: Record<string, unknown>) => Promise<unkn
     }
   });
 
-w.t.app.get("/studio/examples", (c) => c.json(EXAMPLES.map(({ id, name, repo, brief }) => ({ id, name, repo, brief }))));
-w.t.app.get("/studio/projects", (c) => c.json([...projects.values()]));
+driver.app.get("/studio/mode", (c) => c.json({ live: LIVE, contributors: PERSONAS.map(({ name, style }) => ({ name, style })) }));
+driver.app.get("/studio/tasks", (c) => c.json([...tasks.values()]));
+/** The open feed: funded tasks nobody has been assigned yet. This is what an agent polls to find work. */
+driver.app.get("/api/tasks", (c) =>
+  c.json([...tasks.values()].filter((t) => ["funded", "proposing", "proposed"].includes(t.state)).map((t) => ({ repo: t.repo, issue: t.issue, title: t.title, url: t.url, rewardUsdc: t.reward, proposals: t.proposals.length }))),
+);
 
-route("/studio/repo", async ({ repo }) => ({ repo: repoName(String(repo ?? "")) }));
-
-route("/studio/plan", async ({ repo, brief, example }) => {
-  const name = repoName(String(repo ?? ""));
-  const plan = await makePlan(name, String(brief ?? ""), example ? String(example) : undefined);
-  const total = plan.milestones.flatMap((m) => m.tasks).reduce((n, t) => n + toBaseUnits(t.reward), 0n);
-  say(`planned ${name}: ${plan.milestones.length} milestones, ${plan.milestones.flatMap((m) => m.tasks).length} tasks (${plan.source})`);
-  return { repo: name, ...plan, total: fromBaseUnits(total) };
+route("/studio/issue", async ({ link }) => {
+  const { repo, issue } = parseLink(String(link ?? ""));
+  const existing = tasks.get(key(repo, issue));
+  if (existing) return existing;
+  const found = await driver.readIssue(repo, issue);
+  const task: Task = { repo, issue, ...found, state: "new", proposals: [] };
+  tasks.set(key(repo, issue), task);
+  say(`${key(repo, issue)}: ${task.title}`);
+  return task;
 });
 
-/** Creates one task the way Task Market does: the issue is posted, then paid for with an x402 call. */
-route("/studio/task", async ({ repo, brief, milestone, task }) => {
-  const name = repoName(String(repo));
-  const t = task as PlannedTask;
-  return inRepo(name, async () => {
-    const issue = await w.openTask(issueBody(t), t.title);
-    const init = { method: "POST", headers: json, body: JSON.stringify({ repo: name, issue, amount: t.reward }) };
-    const quote = await fetch(`${BASE}/fund`, init);
-    const price = (b64decode(quote.headers.get(HEADER_REQUIRED)!) as { accepts: PaymentRequirements[] }).accepts[0]!;
-    const paid = await payFetch(`${BASE}/fund`, init, sponsor, { maxAmount: toBaseUnits(t.reward) });
-    const receipt = (await paid.json()) as { fundTx?: string; settleTx?: string; error?: string };
-    if (!paid.ok) throw new Error(receipt.error ?? `funding #${issue} failed with ${paid.status}`);
-    const project = projects.get(name) ?? { repo: name, brief: String(brief ?? ""), tasks: [], agents: "idle" as const };
-    project.tasks.push({ issue, milestone: String(milestone), kind: t.kind, size: t.size });
-    projects.set(name, project);
-    say(`${name}#${issue} posted and funded with ${t.reward} USDC`);
-    caption(`#${issue} is posted and funded: ${t.reward} USDC locked in escrow`);
-    return { issue, title: t.title, reward: t.reward, quoteStatus: quote.status, price: { amount: price.amount, network: price.network, payTo: price.payTo }, fundTx: receipt.fundTx, settleTx: receipt.settleTx };
+/** Puts the reward on the issue with one paid call, then asks the contributors for proposals. */
+route("/studio/fund", async (body) => {
+  const task = find(body);
+  const amount = String(body.amount ?? "");
+  if (!/^\d{1,2}(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) throw new Error("Give the reward as a number of USDC, like 0.05");
+  if (task.state !== "new") throw new Error("That task is already funded");
+  await driver.open(task);
+  const init = { method: "POST", headers: json, body: JSON.stringify({ repo: task.repo, issue: task.issue, amount }) };
+  const quote = await fetch(`${BASE}/fund`, init);
+  if (quote.status !== 402 || !quote.headers.get(HEADER_REQUIRED)) throw new Error(((await quote.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${quote.status}`);
+  const paid = await payFetch(`${BASE}/fund`, init, driver.sponsor, { maxAmount: toBaseUnits(amount) });
+  const receipt = (await paid.json()) as { fundTx?: string; error?: string };
+  if (!paid.ok) throw new Error(receipt.error ?? `funding failed with ${paid.status}`);
+  task.reward = amount;
+  task.state = "proposing";
+  say(`${key(task.repo, task.issue)} funded with ${amount} USDC`);
+  caption(`#${task.issue} is funded: ${amount} USDC locked in escrow, and listed for contributors`);
+  void Promise.all(
+    PERSONAS.map(async (p, i) => {
+      await sleep(PACE * (i + 1));
+      try {
+        const proposal = await driver.propose(task, p);
+        task.proposals.push(proposal);
+        say(`${key(task.repo, task.issue)}: proposal from ${p.name}`);
+        caption(`${p.name} proposes a way to do #${task.issue}`);
+      } catch (err) {
+        say(`${key(task.repo, task.issue)}: ${p.name} could not propose: ${(err as Error).message}`);
+      }
+    }),
+  ).then(() => {
+    if (task.state !== "proposing") return;
+    if (task.proposals.length === 0) return fail(task, new Error("No contributor sent a proposal"));
+    task.state = "proposed";
   });
+  return { quoteStatus: quote.status, fundTx: receipt.fundTx, reward: amount };
 });
 
-/** Scripted contributors claim each funded task and open a pull request. They do not write code. */
-route("/studio/agents", async ({ repo }) => {
-  const name = repoName(String(repo));
-  const project = projects.get(name);
-  if (!project) throw new Error("No tasks have been posted for that repository yet");
-  if (project.agents !== "idle") return { started: false, state: project.agents };
-  project.agents = "working";
-  caption("Contributors arrive and claim tasks from the board");
-  void (async () => {
-    for (const [i, t] of project.tasks.entries()) {
-      const who = CAST[i % CAST.length]!;
-      await sleep(PACE);
-      await inRepo(name, () => w.comment(t.issue, who, "/claim"));
-      say(`${name}#${t.issue}: ${who} claims it`);
+/** You pick a proposal. That contributor gets the task and starts work. */
+route("/studio/assign", async (body) => {
+  const task = find(body);
+  const persona = PERSONAS.find((p) => p.name === body.contributor);
+  if (!persona || !task.proposals.some((p) => p.by === persona.name)) throw new Error("Pick one of the contributors who sent a proposal");
+  if (task.assignee) throw new Error(`Already assigned to ${task.assignee}`);
+  task.assignee = persona.name;
+  task.state = "working";
+  await driver.assign(task, persona);
+  say(`${key(task.repo, task.issue)} assigned to ${persona.name}`);
+  caption(`#${task.issue} is assigned to ${persona.name}, who starts work`);
+  void driver
+    .work(task, persona)
+    .then((pull) => {
+      task.pull = pull;
+      task.state = "review";
+      say(`${key(task.repo, task.issue)}: pull request #${pull.number} by ${persona.name}`);
+      caption(`${persona.name} opens pull request #${pull.number} for #${task.issue}`);
+    })
+    .catch((err) => fail(task, err));
+  return { assignee: persona.name };
+});
+
+const settle = (task: Task) => {
+  task.state = "paid";
+  say(`${key(task.repo, task.issue)}: merged and paid`);
+  caption(`Pull request #${task.pull?.number} is merged, and ${task.reward} USDC leaves escrow for ${task.assignee}`);
+};
+route("/studio/merge", async (body) => {
+  const task = find(body);
+  if (task.state !== "review" || !task.pull) throw new Error("There is no pull request to merge yet");
+  await driver.merge(task);
+  settle(task);
+  return { merged: true };
+});
+if (driver.mergedElsewhere) {
+  setInterval(async () => {
+    for (const task of tasks.values()) {
+      if (task.state !== "review") continue;
+      if (await driver.mergedElsewhere!(task).catch(() => false)) settle(task);
     }
-    for (const [i, t] of project.tasks.entries()) {
-      const who = CAST[i % CAST.length]!;
-      await sleep(PACE * 1.5);
-      if (i === 0) caption("Pull requests come in. Each one waits for the maintainer to merge");
-      const scope = /### Files in scope\n\n([\s\S]*?)\n\n###/.exec(w.t.github.issues.get(`${name}#${t.issue}`)?.body ?? "")?.[1]?.split("\n") ?? ["src/"];
-      const files = scope.map((s) => (s.endsWith("/") ? `${s}change.ts` : s));
-      const pr = await inRepo(name, () => w.openPull(who, { body: prBody({ issues: [t.issue], wallet: w.wallet(who) }), files, title: `Fix #${t.issue}` }));
-      say(`${name}: pull request #${pr} by ${who} for #${t.issue}`);
-    }
-    project.agents = "done";
-  })();
-  return { started: true, contributors: [...new Set(project.tasks.map((_, i) => CAST[i % CAST.length]!))] };
-});
+  }, 15_000);
+}
 
-/** You, the maintainer, merging a pull request. The merge is what releases the reward. */
-route("/studio/merge", async ({ repo, pull }) => {
-  const name = repoName(String(repo));
-  return inRepo(name, async () => {
-    if (!w.pull(Number(pull))) throw new Error(`No pull request #${pull}`);
-    await w.mergePull(Number(pull));
-    say(`${name}: pull request #${pull} merged`);
-    caption(`Pull request #${pull} is merged, and the reward leaves escrow`);
-    return { pull: Number(pull), merged: true };
-  });
-});
-
-route("/studio/wallets", async () => {
-  const out: Record<string, string> = { sponsor: fromBaseUnits(await w.balance(sponsor.address)), escrow: fromBaseUnits(await w.balance(w.t.escrowAddress)) };
-  for (const who of CAST) out[who] = fromBaseUnits(await w.balance(w.wallet(who)));
-  return out;
-});
-
-const built = serveBoard(w.t.app);
-const server = serve({ fetch: w.t.app.fetch, port: PORT });
-console.log(`
-Studio is up${built ? "" : "  (the page is not built: run `npm run build:web`)"}.
-
-  Open       ${BASE}/#studio
-  Planner    ${process.env.ANTHROPIC_API_KEY ? `model (${process.env.STUDIO_MODEL ?? "claude-sonnet-5-5"})` : "built-in examples; set ANTHROPIC_API_KEY to plan any brief with a model"}
-  GitHub     a stand-in. Nothing is posted to github.com
-  Sponsor    ${sponsor.address} holds ${fromBaseUnits(await w.balance(sponsor.address))} test USDC on a local chain
-`);
+const built = serveBoard(driver.app);
+const server = serve({ fetch: driver.app.fetch, port: PORT });
+console.log(`\nStudio is up${built ? "" : "  (the page is not built: run `npm run build:web`)"}.\n\n  Open       ${BASE}/#studio\n${driver.banner.map((l) => `  ${l}`).join("\n")}\n`);
 const stop = () => {
   server.close();
-  anvil.kill();
+  driver.stop();
   process.exit(0);
 };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+
+// ---- local: a local chain and a stand-in GitHub ------------------------------
+async function local(): Promise<Driver> {
+  const anvil = await startAnvil(8545);
+  const t = await setup(8545, { requireTaskForm: false, maxActiveClaims: 10 });
+  const sponsor = privateKeyToAccount(KEYS.requester);
+  let pulls = 100;
+  const hook = (event: string, repo: string, body: Record<string, unknown>) => t.webhook(event, { repository: { full_name: repo }, ...body });
+  return {
+    app: t.app,
+    store: t.store,
+    sponsor,
+    banner: ["Mode       local. GitHub is a stand-in: nothing is posted to github.com", "Proposals  scripted. Run with --live to have a model write them", `Sponsor    ${sponsor.address} holds ${fromBaseUnits(await t.balanceOf(sponsor.address))} test USDC on a local chain`],
+    /** Reads the real issue when it is public, so the task has its real title. Writes nothing. */
+    async readIssue(repo, issue) {
+      const url = `https://github.com/${repo}/issues/${issue}`;
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/issues/${issue}`, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(6000) });
+        if (res.ok) {
+          const data = (await res.json()) as { title: string; body: string | null };
+          return { title: data.title, body: data.body ?? "", url };
+        }
+      } catch {
+        /* offline or private: fall through */
+      }
+      return { title: `Issue #${issue} in ${repo}`, body: "", url };
+    },
+    async open(task) {
+      t.github.addIssue(task.repo, { number: task.issue, title: task.title, body: task.body, labels: ["bounty"] });
+      await hook("issues", task.repo, { action: "labeled", issue: { number: task.issue }, label: { name: "bounty" } });
+    },
+    async propose(task, p) {
+      await sleep(PACE);
+      return { by: p.name, style: p.style, text: scriptedProposal(p, task.title) };
+    },
+    async assign(task, p) {
+      await hook("issue_comment", task.repo, { action: "created", issue: { number: task.issue }, comment: { body: "/claim", user: { login: p.name, type: "User" } } });
+    },
+    async work(task, p) {
+      await sleep(PACE * 3);
+      const number = ++pulls;
+      t.github.addPull(task.repo, { number, author: p.name, title: `Fix #${task.issue}: ${task.title}`, body: `Fixes #${task.issue}\n\nPayout: ${walletOf(p.name)}` });
+      await hook("pull_request", task.repo, { action: "opened", pull_request: { number } });
+      return { number, url: `https://github.com/${task.repo}/pull/${number}`, summary: "A scripted pull request. In live mode a model writes the change." };
+    },
+    async merge(task) {
+      const pr = t.github.pulls.get(`${task.repo}#${task.pull!.number}`)!;
+      pr.merged = true;
+      pr.closed = true;
+      await hook("pull_request", task.repo, { action: "closed", pull_request: { number: task.pull!.number, merged: true } });
+      t.github.issues.get(`${task.repo}#${task.issue}`)!.state = "closed";
+      await hook("issues", task.repo, { action: "closed", issue: { number: task.issue, state_reason: "completed" } });
+    },
+    stop: () => void anvil.kill(),
+  };
+}
+
+// ---- live: your repository, Arc testnet, and a model doing the work ----------
+async function live(): Promise<Driver> {
+  const here = new URL("..", import.meta.url).pathname;
+  const keysFile = process.env.KEYS_FILE ?? join(here, ".testnet-keys.json");
+  if (!existsSync(keysFile)) (console.error(`No testnet keys at ${keysFile}. Set KEYS_FILE.`), process.exit(1));
+  if (!hasClaude()) (console.error("Live mode needs the Claude Code CLI (`claude`) on your PATH to write proposals and code."), process.exit(1));
+  const keys = JSON.parse(readFileSync(keysFile, "utf8")) as Record<string, Hex>;
+  const token = process.env.GITHUB_TOKEN ?? execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
+  const octokit = new Octokit({ auth: token });
+  const me = (await octokit.users.getAuthenticated()).data.login;
+
+  const RPC = "https://rpc.testnet.arc.io";
+  const EXPLORER = "https://testnet.arcscan.app";
+  const CHAIN_ID = 5042002;
+  const USDC = "0x3600000000000000000000000000000000000000" as const;
+  const escrowAddress = (process.env.ESCROW_ADDRESS ?? "0x0439de78cf41211128452e1e7cc71b305edc9c73") as Hex;
+  const acct = { server: privateKeyToAccount(keys.deployer_server!), attester: privateKeyToAccount(keys.attester!), sponsor: privateKeyToAccount(keys.requester!) };
+  const { publicClient, wallet } = makeClients(chainFor(CHAIN_ID, RPC, EXPLORER), acct.server);
+  const escrow = new Escrow(publicClient, wallet, escrowAddress, USDC);
+  const store = new Store();
+  settings.mention = false;
+
+  // Identities. Each App acts only on repositories it is installed on; without one, your account speaks for it.
+  const appsDir = join(here, ".apps");
+  const apps = existsSync(appsDir) ? readdirSync(appsDir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(appsDir, f), "utf8")) as AppCredentials) : [];
+  const botApp = apps.find((a) => a.key === "bot");
+  const agentApps = apps.filter((a) => a.key.startsWith("agent-")).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  type Identity = { login: string; octokit: Octokit; token: string; name: string; email: string; own: boolean };
+  const mine: Identity = { login: me, octokit, token, name: me, email: `${me}@users.noreply.github.com`, own: false };
+  const identities = new Map<string, Identity>();
+  const identityFor = async (app: AppCredentials | undefined, repo: string, cacheKey: string): Promise<Identity> => {
+    const cached = identities.get(`${cacheKey}@${repo}`);
+    if (cached) return cached;
+    let id = mine;
+    if (app) {
+      const [owner, name] = repo.split("/") as [string, string];
+      const installationId = await findInstallation(app, owner, name).catch(() => null);
+      if (installationId) {
+        const t = await installationToken({ ...app, installationId });
+        id = { login: botLogin(app), octokit: new Octokit({ auth: t }), token: t, name: botLogin(app), email: botEmail(app), own: true };
+      }
+    }
+    identities.set(`${cacheKey}@${repo}`, id);
+    return id;
+  };
+  const contributor = (p: Persona, repo: string) => identityFor(agentApps[PERSONAS.indexOf(p) % Math.max(1, agentApps.length)], repo, p.name);
+  /** When a contributor has no identity of its own, say who is really posting. */
+  const signed = (id: Identity, p: Persona, text: string) => (id.own ? text : `**${p.name}** (demo contributor, posted through @${me}'s account)\n\n${text}`);
+
+  // The server's own GitHub client is built per repository, so the bot can post as the App where it is installed.
+  const clients = new Map<string, OctokitGitHub>();
+  const clientFor = async (repo: string) => {
+    if (!clients.has(repo)) {
+      const bot = await identityFor(botApp, repo, "bot");
+      clients.set(repo, new OctokitGitHub(bot.token, { graphql: false, login: bot.login }));
+    }
+    return clients.get(repo)!;
+  };
+  const github = new Proxy({} as OctokitGitHub, { get: (_t, prop: keyof OctokitGitHub) => async (repo: string, ...rest: unknown[]) => ((await clientFor(repo))[prop] as (...a: unknown[]) => unknown)(repo, ...rest) });
+
+  const service = new BountyService(
+    { escrow, settler: new CircleFacilitatorSettler(acct.server, { baseUrl: "https://api.circle.com/v1/facilitator/x402", chainId: CHAIN_ID }), attester: new Attester(acct.attester, CHAIN_ID, escrowAddress), github, store },
+    { network: `eip155:${CHAIN_ID}`, usdc: USDC, payTo: acct.server.address, explorerUrl: EXPLORER, publicUrl: BASE, bountyLabel: "bounty", maxBountyUsdc: 50, defaultDeadlineHours: 168, autoSubmit: true, maxTimeoutSeconds: 12, requireTaskForm: false, maxActiveClaims: 10 },
+  );
+  const app = createApp({ service, store, webhookSecret: "unused: the studio delivers events itself", publicUrl: BASE, info: { network: `eip155:${CHAIN_ID}`, explorerUrl: EXPLORER, settler: "circle", bountyLabel: "bounty", escrow: escrowAddress }, fundRatePerMinute: 1000 });
+
+  // One working copy per repository, where the model reads and writes.
+  const clones = new Map<string, string>();
+  const cloneOf = (repo: string) => {
+    if (!clones.has(repo)) {
+      const dir = mkdtempSync(join(tmpdir(), "journeyman-studio-"));
+      execFileSync("git", ["clone", "-q", `https://x-access-token:${token}@github.com/${repo}.git`, dir], { stdio: ["ignore", "pipe", "pipe"] });
+      clones.set(repo, dir);
+    }
+    return clones.get(repo)!;
+  };
+  const git = (repo: string, ...a: string[]) => execFileSync("git", a, { cwd: cloneOf(repo), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const split = (repo: string) => ({ owner: repo.split("/")[0]!, repo: repo.split("/")[1]! });
+  /** The model edits the working copy, so one contributor works in it at a time. */
+  let busy: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(fn: () => Promise<T>) => {
+    const next = busy.then(fn, fn);
+    busy = next.catch(() => {});
+    return next;
+  };
+
+  const balance = (who: Hex) => publicClient.readContract({ address: USDC, abi: usdcAbi, functionName: "balanceOf", args: [who] });
+  return {
+    app,
+    store,
+    sponsor: acct.sponsor,
+    banner: [
+      `Mode       LIVE. Comments and pull requests are posted to the repository of the issue you paste, as ${me} or the installed Apps`,
+      "Chain      Arc testnet, settled by Circle's x402 facilitator",
+      "Model      the Claude Code CLI writes each proposal and the assigned contributor's change",
+      `Sponsor    ${acct.sponsor.address} holds ${fromBaseUnits(await balance(acct.sponsor.address))} USDC; server wallet holds ${fromBaseUnits(await balance(acct.server.address))} for gas`,
+    ],
+    async readIssue(repo, issue) {
+      const { data } = await octokit.issues.get({ ...split(repo), issue_number: issue });
+      if (data.pull_request) throw new Error("That link is a pull request. Paste an issue.");
+      if (data.state !== "open") throw new Error("That issue is closed. Paste an open one.");
+      if (!(await octokit.repos.get(split(repo))).data.permissions?.push) throw new Error(`You need write access to ${repo} to run it through the studio`);
+      return { title: data.title, body: data.body ?? "", url: data.html_url };
+    },
+    async open(task) {
+      const r = split(task.repo);
+      await octokit.issues.getLabel({ ...r, name: "bounty" }).catch(() => octokit.issues.createLabel({ ...r, name: "bounty", color: "0e8a16", description: "A task with a USDC reward" }));
+      await octokit.issues.addLabels({ ...r, issue_number: task.issue, labels: ["bounty"] });
+      await service.onIssueLabeled(task.repo, task.issue);
+    },
+    async propose(task, p) {
+      const files = git(task.repo, "ls-files").split("\n");
+      const text = await claude(proposalPrompt(p, { ...task, files }), { cwd: cloneOf(task.repo), tools: "Read", maxTurns: 10 });
+      const id = await contributor(p, task.repo);
+      const { data } = await id.octokit.issues.createComment({ ...split(task.repo), issue_number: task.issue, body: signed(id, p, text) });
+      return { by: p.name, style: p.style, text, url: data.html_url };
+    },
+    async assign(task, p) {
+      const id = await contributor(p, task.repo);
+      await octokit.issues.createComment({ ...split(task.repo), issue_number: task.issue, body: `Assigned to ${id.own ? `\`${id.login}\`` : `**${p.name}**`}. Their proposal is the one I'm going with.` });
+      await id.octokit.issues.createComment({ ...split(task.repo), issue_number: task.issue, body: id.own ? "/claim" : `/claim\n\n**${p.name}** (demo contributor, posted through @${me}'s account)` });
+      await service.onComment(task.repo, task.issue, id.own ? id.login : p.name, "/claim");
+    },
+    work: (task, p) =>
+      oneAtATime(async () => {
+        const id = await contributor(p, task.repo);
+        const r = split(task.repo);
+        const base = (await octokit.repos.get(r)).data.default_branch;
+        const branch = `journeyman/${p.name}-${task.issue}-${Date.now().toString(36)}`;
+        git(task.repo, "fetch", "-q", "origin", base);
+        git(task.repo, "checkout", "-q", "-B", branch, `origin/${base}`);
+        const proposal = task.proposals.find((x) => x.by === p.name)!.text;
+        const summary = await claude(workPrompt(p, { ...task, proposal }), { cwd: cloneOf(task.repo), tools: "Read,Edit,Write", edit: true, maxTurns: 40, timeoutMs: 600_000 });
+        git(task.repo, "add", "-A");
+        if (git(task.repo, "status", "--porcelain") === "") throw new Error(`${p.name} finished without changing any file`);
+        git(task.repo, "-c", `user.name=${id.name}`, "-c", `user.email=${id.email}`, "commit", "-q", "-m", `Fix #${task.issue}: ${task.title}`);
+        git(task.repo, "push", "-q", `https://x-access-token:${id.token}@github.com/${task.repo}.git`, branch);
+        const body = [`Fixes #${task.issue}`, ``, `Payout: ${walletOf(p.name)}`, ``, `## What changed`, ``, summary, ``, `## Submitted by`, ``, `- [ ] A person:`, `- [x] An agent, operated by @${me} (contributor \`${p.name}\`, a model working through the Claude Code CLI)`].join("\n");
+        const { data } = await id.octokit.pulls.create({ ...r, title: `Fix #${task.issue}: ${task.title}`, head: branch, base, body });
+        await service.onPullChanged(task.repo, data.number);
+        return { number: data.number, url: data.html_url, summary };
+      }),
+    async merge(task) {
+      await octokit.pulls.merge({ ...split(task.repo), pull_number: task.pull!.number, merge_method: "squash" });
+      await Promise.all([service.onPullMerged(task.repo, task.pull!.number), service.onIssueClosed(task.repo, task.issue, "completed")]);
+    },
+    async mergedElsewhere(task) {
+      const { data } = await octokit.pulls.get({ ...split(task.repo), pull_number: task.pull!.number });
+      if (!data.merged) return false;
+      await Promise.all([service.onPullMerged(task.repo, task.pull!.number), service.onIssueClosed(task.repo, task.issue, "completed")]);
+      return true;
+    },
+    stop: () => {},
+  };
+}

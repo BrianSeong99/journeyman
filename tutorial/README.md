@@ -4,7 +4,7 @@ Eight steps, each one a prompt you paste into a coding agent. By the end, an iss
 
 ## In a hurry?
 
-Run `npm run studio` and open the page. You describe a project in a chat, it becomes funded tasks, and you watch them get paid. [Try the studio](examples/README.md), then come back here to learn how each part works.
+Run `npm run studio` and open the page. You paste a GitHub issue into a chat, put USDC on it, pick one of the proposals that come back, and pay when you merge. [Try the studio](examples/README.md), then come back here to learn how each part works.
 
 ## How to use it
 
