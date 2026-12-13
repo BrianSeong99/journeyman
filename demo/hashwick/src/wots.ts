@@ -8,7 +8,7 @@ import { digestOf, equal, prf, randomSeed, sha256 } from "./hash.js";
 export type W = 4 | 16 | 256;
 
 export function params(w: number) {
-  if (w !== 16) throw new Error(`unsupported w: ${w}`);
+  if (w !== 4 && w !== 16 && w !== 256) throw new Error(`unsupported w: ${w}`);
   const bits = Math.log2(w);
   const len1 = 256 / bits;
   const len2 = Math.floor(Math.log2(len1 * (w - 1)) / bits) + 1;
