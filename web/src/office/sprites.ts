@@ -2,7 +2,7 @@
  * All the pixel art, drawn in code so there are no image files to ship.
  * Sprites are built once into small canvases and blitted each frame.
  */
-import { GH, GW, HUB, ORIGIN, ROOMS, ROOM_H, ROOM_W, TH, TW, WALL, WORLD, iso, roomAt } from "./layout";
+import { GH, GW, HUB, ORIGIN, ROOMS, ROOM_H, TH, TW, WALL, WORLD, iso, roomAt } from "./layout";
 
 export interface Sprite {
   canvas: HTMLCanvasElement;
@@ -242,7 +242,7 @@ export function background(): HTMLCanvasElement {
   // a coloured threshold where each room meets the corridor
   for (const room of ROOMS) {
     const edgeY = room.y0 === 0 ? ROOM_H - 1 : room.y0;
-    for (let x = room.x0; x < room.x0 + ROOM_W; x++) {
+    for (let x = room.x0; x < room.x0 + room.w; x++) {
       const p = iso(x + 0.5, edgeY + 0.5);
       ctx.fillStyle = room.color;
       for (let i = 0; i < 16; i++) ctx.fillRect(room.y0 === 0 ? p.x - 16 + i : p.x + i, room.y0 === 0 ? p.y + Math.floor(i / 2) : p.y - 8 + Math.floor(i / 2), 1, 2);
@@ -299,9 +299,9 @@ export function background(): HTMLCanvasElement {
     const px = ORIGIN.x + dx;
     const py = ORIGIN.y + Math.floor(dx / 2);
     column(px, py, t, false);
-    const room = ROOMS.find((r) => r.y0 === 0 && t > r.x0 + 1.2 && t < r.x0 + 4.8);
+    const room = ROOMS.find((r) => r.y0 === 0 && t > r.x0 + 1.2 && t < r.x0 + r.w - 1.2);
     if (room) {
-      const frame = t - room.x0 - 1.2 < 0.1 || room.x0 + 4.8 - t < 0.1 || Math.abs(t - room.x0 - 3) < 0.06;
+      const frame = t - room.x0 - 1.2 < 0.1 || room.x0 + room.w - 1.2 - t < 0.1 || Math.abs(((t - room.x0 - 1.2) % 2.2) - 2.2) < 0.08;
       ctx.fillStyle = frame ? "#fffdf2" : "#9fdcf2";
       ctx.fillRect(px, py - WALL + 8, 1, 14);
       ctx.fillStyle = "#fffdf2";
@@ -310,12 +310,12 @@ export function background(): HTMLCanvasElement {
       ctx.fillStyle = room.color;
       ctx.fillRect(px, py - WALL + 1, 1, 3);
     }
-    if (t > 13 && t < 14) {
+    if (t > 9.5 && t < 10.5) {
       // the door
-      const edge = t - 13 < 0.1 || 14 - t < 0.1;
+      const edge = t - 9.5 < 0.1 || 10.5 - t < 0.1;
       ctx.fillStyle = edge ? "#5a4028" : "#8a6a4a";
       ctx.fillRect(px, py - 27, 1, 27);
-      if (Math.abs(t - 13.75) < 0.06) {
+      if (Math.abs(t - 10.25) < 0.06) {
         ctx.fillStyle = "#ffd23f";
         ctx.fillRect(px, py - 13, 1, 2);
       }

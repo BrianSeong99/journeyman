@@ -64,8 +64,8 @@ export class Office {
 
   constructor() {
     const fixed = (name: string, at: Pt, body: string): Actor => ({ name, look: lookFor(name, body), pos: { ...at }, seat: at, path: [], goal: "", picked: new Set(), cheer: 0, phase: 0, working: false });
-    this.founder = fixed("founder", HUB.reviewer, "#2f3a5f");
-    this.backer = fixed("backer", HUB.backer, "#d9a21b");
+    this.founder = fixed("triage", HUB.reviewer, "#2f3a5f");
+    this.backer = fixed("sponsor", HUB.backer, "#d9a21b");
   }
 
   reset() {
@@ -104,7 +104,7 @@ export class Office {
     if (this.actors.has(name)) return;
     const room = roomOf(role);
     const taken = [...this.actors.values()].filter((a) => a.room === room).length;
-    const desk = desks(room)[taken % 4]!;
+    const desk = desks(room)[taken % 6]!;
     const seat = seatOf(desk);
     const actor: Actor = { name, room, look: lookFor(name, room.color), pos: walkIn ? { ...HUB.door } : { ...seat }, seat, path: [], goal: "", picked: new Set(), cheer: 0, phase: Math.random() * 10, working: false };
     this.actors.set(name, actor);
@@ -121,7 +121,7 @@ export class Office {
 
   private say(who: string, text: string, seconds = 2.4) {
     const at = () => {
-      const a = who === "founder" ? this.founder : who === "backer" ? this.backer : this.actors.get(who);
+      const a = who === "triage" ? this.founder : who === "sponsor" ? this.backer : this.actors.get(who);
       const p = a ? iso(a.pos.x, a.pos.y) : iso(HUB.boardStand.x, HUB.boardStand.y);
       return { x: p.x, y: p.y - 30 };
     };
@@ -140,16 +140,16 @@ export class Office {
       case "funded":
         this.backer.cheer = 0.5;
         coins(head(this.backer)(), vault);
-        this.say("backer", `${b?.amount ?? ""} USDC`);
+        this.say("sponsor", `${b?.amount ?? ""} USDC`);
         break;
       case "needs_info":
-        this.say("founder", "no acceptance check?");
+        this.say("triage", "no acceptance check?");
         break;
       case "claimed":
         if (b?.claim) this.say(b.claim.by, "/claim");
         break;
       case "claim_expired":
-        this.say("founder", "claim expired");
+        this.say("triage", "claim expired");
         break;
       case "in_review": {
         const who = / by (\S+)$/.exec(e.message)?.[1];
@@ -158,14 +158,20 @@ export class Office {
         break;
       }
       case "pr_closed":
-        this.say("founder", "out of scope. closed");
+        this.say("triage", "closed");
+        break;
+      case "ci_pass":
+        this.say("triage", "CI green");
+        break;
+      case "ci_fail":
+        this.say("triage", e.message.includes("hidden") ? "hidden test fails" : e.message.includes("scope") ? "out of scope" : "CI red", 3);
         break;
       case "release_held":
-        this.say("founder", "no payout wallet?");
+        this.say("triage", "no payout wallet?");
         break;
       case "release_signed":
         this.stamp = 0.6;
-        this.say("founder", "merged");
+        this.say("triage", "merged");
         break;
       case "released": {
         const a = b?.paidTo ? this.actors.get(b.paidTo) : undefined;
@@ -178,7 +184,7 @@ export class Office {
       }
       case "refunded":
         coins(vault(), head(this.backer));
-        this.say("backer", "refunded");
+        this.say("sponsor", "refunded");
         break;
     }
   }
@@ -287,7 +293,7 @@ export class Office {
     put(P.vault!, HUB.vault.x, HUB.vault.y);
     put(P.review!, HUB.reviewDesk.x, HUB.reviewDesk.y);
     put(P.crate!, HUB.crate.x, HUB.crate.y);
-    for (const [x, y] of [[6.5, 0.6], [19.4, 0.6], [0.6, 13.4], [6.5, 13.4], [13.5, 13.4], [19.4, 13.4], [12.3, 5.5]] as const) put(P.plant!, x, y);
+    for (const [x, y] of [[19.4, 0.6], [0.6, 13.4], [10, 13.4], [19.4, 13.4], [12.6, 5.5], [9.5, 4.4], [10.5, 9.6]] as const) put(P.plant!, x, y);
 
     const actor = (a: Actor, tag: boolean) => {
       const moving = a.path.length > 0;
@@ -332,7 +338,7 @@ export class Office {
   labels(): Label[] {
     const out: Label[] = [];
     for (const room of ROOMS) {
-      const p = room.y0 === 0 ? iso(room.x0 + 3, room.y0) : iso(room.x0 + 3, room.y0 + 5);
+      const p = room.y0 === 0 ? iso(room.x0 + room.w / 2, room.y0) : iso(room.x0 + room.w / 2, room.y0 + 5);
       out.push({ id: `sign:${room.key}`, x: p.x, y: room.y0 === 0 ? p.y - 44 : p.y + 6, text: room.name, kind: "sign", color: room.color });
     }
     const board = boardSlot(3);
@@ -341,7 +347,7 @@ export class Office {
     const locked = this.bounties.filter((b) => b.status === "funded" || b.status === "in_review").reduce((n, b) => n + Number(b.amount ?? 0), 0);
     out.push({ id: "count:vault", x: v.x, y: v.y - 52, text: `Escrow ${trim(locked)}`, kind: "count" });
     const c = iso(HUB.crate.x, HUB.crate.y);
-    out.push({ id: "count:crate", x: c.x, y: c.y - 30, text: `Shipped ${this.shipped}`, kind: "count" });
+    out.push({ id: "count:crate", x: c.x, y: c.y - 30, text: `Fixed ${this.shipped}`, kind: "count" });
     for (const a of [...this.actors.values(), this.founder, this.backer]) {
       const p = iso(a.pos.x, a.pos.y);
       out.push({ id: `name:${a.name}`, x: p.x, y: p.y + 2, text: a.name, kind: "name" });

@@ -163,6 +163,9 @@ body {
 .office-title p {
   margin: 6px 0 4px;
 }
+.office-title span {
+  font-size: 14px;
+}
 .office-title a {
   font-size: 14px;
   text-decoration: underline;

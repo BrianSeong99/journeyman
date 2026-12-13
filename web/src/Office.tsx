@@ -108,10 +108,9 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
 
       <header className="office-panel office-title">
         <h1>Journeyman</h1>
-        <p>
-          {repo ? `${repo} · ` : ""}USDC on {network || "Arc"}
-        </p>
+        <p>Bug bounties, paid on merge</p>
         <a href="#board">Open the board</a>
+        <span> · {network || "Arc"}</span>
       </header>
 
       <dl className="office-panel office-stats">
@@ -124,18 +123,18 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
           <dd>{trim(stats.paid)}</dd>
         </div>
         <div>
-          <dt>Open tasks</dt>
+          <dt>Open bounties</dt>
           <dd>{stats.open}</dd>
         </div>
         <div>
-          <dt>Shipped</dt>
+          <dt>Bugs fixed</dt>
           <dd>{stats.shipped}</dd>
         </div>
       </dl>
 
       <section className="office-panel office-feed" aria-label="Ledger">
         <h2>Ledger</h2>
-        {feed.length === 0 && <p>Waiting for the first task.</p>}
+        {feed.length === 0 && <p>Waiting for the first bounty.</p>}
         <ol>
           {feed.map((e) => (
             <li key={e.id}>{e.message.replace(/^[\w.-]+\/[\w.-]+/, "").replace(/0x([0-9a-fA-F]{4})[0-9a-fA-F]{32,}([0-9a-fA-F]{4})/g, "0x$1…$2")}</li>
@@ -143,9 +142,9 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
         </ol>
       </section>
 
-      <section className="office-panel office-payroll" aria-label="Payroll">
-        <h2>Payroll, USDC</h2>
-        {stats.payroll.length === 0 && <p>Nobody has been paid yet.</p>}
+      <section className="office-panel office-payroll" aria-label="Hunters">
+        <h2>Hunters, USDC earned</h2>
+        {stats.payroll.length === 0 && <p>No bounty has been paid yet.</p>}
         <ol>
           {stats.payroll.map(([name, p]) => (
             <li key={name}>

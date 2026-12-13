@@ -40,16 +40,20 @@ make demo    # whole flow on a local chain, board at http://localhost:8787
 
 `make demo` starts anvil, deploys a mock USDC and the escrow, runs the real server with an in-memory GitHub, and plays the story: three issues get labelled, a requester agent pays three 402s, two pull requests are merged and paid, one issue is closed and refunded. Open the board while it runs.
 
-## Watch a company run on it
+## Watch a bug bounty program run on it
 
 ```bash
 make setup
-npm run demo:company      # then open http://localhost:8787
+npm run demo:bounty       # then open http://localhost:8787
 ```
 
-A small company staffed by agents ships one product: twelve tasks across research, design, engineering, marketing, legal and operations, each worth a few units of 0.00001 USDC. The page is a pixel office driven by the server's live feed. Workers walk to the job board when they claim a task, queue at the founder's desk when their pull request is open, and coins leave the escrow vault when a merge pays out. `#board` shows the same data as a plain board.
+`targets/` is a small bounty program in the style of Immunefi: four contracts that move USDC, twelve seeded bugs, and a reward for each by severity. The demo plays the whole program:
 
-The scenario is in `server/sim/company.ts`. It drives the real server on a local chain through a simulated GitHub (`server/sim/world.ts`), so nothing in it is faked except GitHub itself and the value of the money.
+- The program posts one bounty per broken property and a sponsor funds each through x402.
+- Hunters claim bounties and open pull requests. Every submission is judged by a real `forge test` run, public tests and hidden fuzz tests both.
+- A fix that special-cases the public test, a pull request that edits the test, and a duplicate are all turned away. Twelve fixes are merged and paid from escrow.
+
+The page is a pixel office driven by the server's live feed, with one room per contract; `#board` shows the same data as a plain board. The scenario is `server/sim/bounty.ts`, the judge is `server/sim/ci.ts`, and the last recorded run's numbers are in `benchmarks/`. GitHub is simulated and the chain is local; the server, the escrow and the test runs are real.
 
 ## Run it on Arc testnet
 
@@ -81,7 +85,8 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | `contracts/` | `IssueEscrow` and its tests | Solidity, Foundry, OpenZeppelin |
 | `server/` | 402 endpoint, webhook handler, attester, bot comments, read API | TypeScript, Hono, viem, zod, Octokit, Vitest |
 | `web/` | Pixel office and job board, both driven by the server's live feed | React, Vite, Tailwind, Motion, canvas |
-| `server/sim/` | Simulated GitHub, the 21 rule situations and the company scenario | TypeScript |
+| `server/sim/` | Simulated GitHub, the 21 rule situations, the bounty program scenario and its CI | TypeScript |
+| `targets/` | The bounty program's four contracts with twelve seeded bugs, public and hidden property tests | Solidity, Foundry |
 
 ## Design decisions and trade-offs
 
@@ -109,8 +114,9 @@ Set `AUTO_SUBMIT=false` if you want the worker to claim with its own wallet (`np
 | Layer | How it's tested | Result |
 | --- | --- | --- |
 | `IssueEscrow` | 28 unit and fuzz tests, 2 invariants, 100% line and branch coverage | Pass |
-| Server flow on a local chain | 52 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
+| Server flow on a local chain | 53 tests: 402 quote, payment, escrow, claims, task checks, review, merge, release, refund, bad payments, duplicate webhooks, rate limit, restart | Pass |
 | The workflow rules under load | `npm run sim`: 21 situations from `CONTRIBUTING.md` (races, abandoned claims, rewritten payout lines, out-of-scope pull requests, forged webhooks and more) run concurrently against the real server on a local chain, then every unit of money is traced. 400 stories on each of three seeds | Pass |
+| The bounty program | `server/test/bounty.test.ts`: as published exactly the 12 seeded properties fail; after the simulated program runs, all pass, 12 fixes are paid by severity, 4 bad submissions earn nothing, escrow ends empty | Pass |
 | The smallest reward on Arc testnet | `harness/testnet-unit.ts`: a 0.00001 USDC task funded through Circle's facilitator and paid out | Pass |
 | Same flow on forks of Arc testnet and mainnet | `make test-fork` | Pass |
 | Buyer signature against real USDC on Arc | `make check-live` simulates the real `transferWithAuthorization` on both networks | Accepted |
