@@ -23,3 +23,7 @@ demo/hashwick/.result.json
 
 # test coverage output
 coverage/
+
+# GitHub App credentials and testnet keys for live runs
+.apps/
+.testnet-keys.json

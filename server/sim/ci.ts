@@ -52,8 +52,12 @@ export class Ci {
   private readonly work: string;
 
   /** `dir` is the project's folder inside the repository. Each folder gets its own scratch copy. */
-  constructor(readonly dir = "projects/hashwick") {
-    const PROJECT = join(ROOT, dir);
+  constructor(
+    readonly dir = "projects/hashwick",
+    /** Where the repository is checked out, if not this one. The scratch copy always lives beside this code so it can find the test runner. */
+    sourceRoot = ROOT,
+  ) {
+    const PROJECT = join(sourceRoot, dir);
     const WORK = (this.work = join(ROOT, `.ci-${dir.replace(/[^a-z0-9]+/gi, "-")}`));
     rmSync(WORK, { recursive: true, force: true });
     mkdirSync(join(WORK, "test", "hidden"), { recursive: true });

@@ -18,3 +18,22 @@ Every transaction and link is in [benchmarks/github-run.json](../benchmarks/gith
 All issues, comments and pull requests were created by one account, so the eight contributors exist as names, branches and payout wallets, not as GitHub users. The contributors were scripted from the answer key. And the runner told the server about each event itself instead of GitHub calling a webhook; the server then read the real state back from GitHub's API before acting, as it does for a webhook.
 
 The escrow it used: [`0x0439de78cf41211128452e1e7cc71b305edc9c73`](https://testnet.arcscan.app/address/0x0439de78cf41211128452e1e7cc71b305edc9c73).
+
+## Run it again with separate identities
+
+In the run above one account did everything. With GitHub Apps the roles are separate on the page: you open the issues and merge, a bot App records funding and payouts, and agent Apps claim tasks and open pull requests. Apps are the identity GitHub provides for automation, and their activity is marked `[bot]`.
+
+You need Node 22, the GitHub CLI signed in as the repository owner (`gh auth login`), and funded testnet keys in `server/.testnet-keys.json`.
+
+```bash
+cd server
+npm run apps -- owner/repo            # creates one bot App and three agent Apps; you click Create and Install for each
+npm run live -- owner/repo --check    # read-only: identities, balances, and whether the tasks are open
+npm run live -- owner/repo --reset    # reopens the twelve tasks in demo/hashwick with one commit to main
+npm run live -- owner/repo            # the run; the office is at http://localhost:8787
+```
+
+The three agents share the scenario's eight contributor roles. `BENCH=path.json` and `RECORD=path.json` save the numbers and a replay. App credentials stay in `server/.apps/`, which git ignores; delete an App under GitHub → Settings → Developer settings when you are done with it.
+
+Not yet exercised: this path has been checked up to the point where the Apps exist. Creating them needs your browser, so the first full run with separate identities is the test.
+

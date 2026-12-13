@@ -3,18 +3,26 @@
  * pull requests, CI runs and merges on GitHub, and real USDC on Arc testnet settled
  * through Circle's facilitator.
  *
- *   NODE_USE_ENV_PROXY=1 GITHUB_TOKEN=... KEYS_FILE=... ESCROW_ADDRESS=0x... \
- *     REPO=owner/name GIT_CLONE=/path/to/a/clone npx tsx scripts/run-github.ts
+ *   npm run live -- owner/name --check     # verify identities and balances; creates nothing
+ *   npm run live -- owner/name             # the run
+ *
+ * Identities. With GitHub Apps in server/.apps/ (see scripts/create-apps.ts) the run has
+ * three kinds of actor: you (issues and merges), the Journeyman bot App (labels and payment
+ * records) and agent Apps (claims and pull requests). Without them, everything is done by
+ * the one account your token belongs to.
+ *
+ * Settings, all optional: GITHUB_TOKEN (default: `gh auth token`), KEYS_FILE (default:
+ * server/.testnet-keys.json), ESCROW_ADDRESS, GIT_CLONE (default: a fresh temporary clone).
  *
  * Two things differ from a production deployment, and both are stated in what it posts:
- *  - Every issue, comment and pull request is created by the one account the token belongs
- *    to. The scenario's contributors are named in the text and in branch names.
+ *  - The contributors are scripted, whichever identities they post under.
  *  - This script tells the server about each event right after causing it, where a deployed
  *    server would hear about it from a GitHub webhook. The server then reads the real state
  *    back from GitHub's API before acting, exactly as it does for a webhook.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
 import { Octokit } from "@octokit/rest";
@@ -27,6 +35,7 @@ import { Attester } from "../src/attester.js";
 import { chainFor, Escrow, makeClients } from "../src/chain.js";
 import { payFetch } from "../src/client.js";
 import { linkedIssues, OctokitGitHub, type GitHubClient } from "../src/github.js";
+import { botEmail, botLogin, installationToken, type AppCredentials } from "../src/github-app.js";
 import { bountyIdOf, fromBaseUnits } from "../src/ids.js";
 import { settings } from "../src/messages.js";
 import { BountyService } from "../src/service.js";
@@ -43,21 +52,89 @@ const USDC = "0x3600000000000000000000000000000000000000" as const;
 const UNIT = 10n;
 const PROJECT_DIR = "demo/hashwick";
 
-const need = (name: string) => process.env[name] ?? (console.error(`missing ${name}`), process.exit(1));
-const fullName = need("REPO");
+const args = process.argv.slice(2);
+const CHECK = args.includes("--check");
+const RESET = args.includes("--reset");
+const fullName = args.find((a) => a.includes("/")) ?? process.env.REPO ?? (console.error("usage: npm run live -- owner/name [--check]"), process.exit(1));
 const REPO = fullName.toLowerCase();
 const [owner, repo] = fullName.split("/") as [string, string];
-const clone = need("GIT_CLONE");
-const keys = JSON.parse(readFileSync(need("KEYS_FILE"), "utf8")) as Record<string, Hex>;
-const escrowAddress = need("ESCROW_ADDRESS") as Hex;
+const here = join(REPO_ROOT, "server");
+const keysFile = process.env.KEYS_FILE ?? join(here, ".testnet-keys.json");
+if (!existsSync(keysFile)) (console.error(`no testnet keys at ${keysFile} (set KEYS_FILE)`), process.exit(1));
+const keys = JSON.parse(readFileSync(keysFile, "utf8")) as Record<string, Hex>;
+const escrowAddress = (process.env.ESCROW_ADDRESS ?? "0x0439de78cf41211128452e1e7cc71b305edc9c73") as Hex;
 const PORT = Number(process.env.PORT ?? 8787);
 const PACE = Number(process.env.STEP_MS ?? 1200);
+const token = process.env.GITHUB_TOKEN ?? execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
 
-const octokit = new Octokit({ auth: need("GITHUB_TOKEN") });
+/** You: opens issues, merges and closes pull requests. */
+const octokit = new Octokit({ auth: token });
 const me = (await octokit.users.getAuthenticated()).data.login;
 const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${line}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const git = (...args: string[]) => execFileSync("git", args, { cwd: clone, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+// ---- identities ------------------------------------------------------------
+const appsDir = join(here, ".apps");
+const apps = existsSync(appsDir) ? readdirSync(appsDir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(appsDir, f), "utf8")) as AppCredentials) : [];
+const botApp = apps.find((a) => a.key === "bot");
+const agentApps = apps.filter((a) => a.key.startsWith("agent-")).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+const separate = Boolean(botApp && agentApps.length > 0);
+interface Agent {
+  login: string;
+  octokit: Octokit;
+  token: string;
+  name: string;
+  email: string;
+}
+const agents: Agent[] = [];
+if (separate) {
+  for (const app of agentApps) {
+    const t = await installationToken(app);
+    agents.push({ login: botLogin(app), octokit: new Octokit({ auth: t }), token: t, name: botLogin(app), email: botEmail(app) });
+  }
+}
+const botToken = separate ? await installationToken(botApp!) : token;
+const botName = separate ? botLogin(botApp!) : me;
+/** The scenario has eight named contributors; with fewer agent identities they share. */
+const CAST = ["nyx", "rook", "moth", "halo", "sable", "quill", "ember", "flint"];
+const agentFor = (persona: string): Agent | undefined => (separate ? agents[Math.max(0, CAST.indexOf(persona)) % agents.length] : undefined);
+const actorName = (persona: string) => agentFor(persona)?.login ?? persona;
+
+const clone = process.env.GIT_CLONE ?? mkdtempSync(join(tmpdir(), "journeyman-live-"));
+const git = (...a: string[]) => execFileSync("git", a, { cwd: clone, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const remote = (t: string) => `https://x-access-token:${t}@github.com/${owner}/${repo}.git`;
+if (!existsSync(join(clone, ".git"))) execFileSync("git", ["clone", "-q", process.env.GIT_CLONE_URL ?? remote(token), clone], { stdio: ["ignore", "pipe", "pipe"] });
+
+git("fetch", "-q", "origin", "main");
+git("checkout", "-q", "-B", "main", "origin/main");
+
+// ---- reopening the tasks ---------------------------------------------------
+if (RESET) {
+  // Puts demo/hashwick back to its published state, with all twelve tasks open, by copying
+  // the untouched starting copy over it. The judge and the note in its README are kept.
+  const from = join(clone, "projects", "hashwick");
+  const to = join(clone, PROJECT_DIR);
+  const note = /\*\*This project is a demo target\.\*\*[^\n]*/;
+  const liveNote = note.exec(readFileSync(join(to, "README.md"), "utf8"))?.[0];
+  for (const part of ["src", "examples", "docs", "test", "hidden"]) {
+    rmSync(join(to, part), { recursive: true, force: true });
+    if (existsSync(join(from, part))) cpSync(join(from, part), join(to, part), { recursive: true });
+  }
+  const readme = readFileSync(join(from, "README.md"), "utf8");
+  writeFileSync(join(to, "README.md"), liveNote ? readme.replace(note, liveNote) : readme);
+  git("add", "-A");
+  if (git("status", "--porcelain") === "") {
+    log("demo/hashwick is already in its starting state");
+  } else {
+    git("-c", `user.name=${process.env.GIT_NAME ?? git("log", "-1", "--format=%an")}`, "-c", `user.email=${process.env.GIT_EMAIL ?? git("log", "-1", "--format=%ae")}`, "commit", "-q", "-m", "Reopen the demo project's twelve tasks for another live run");
+    if (process.env.NO_PUSH === "1") log("reset committed in the working clone; not pushed (NO_PUSH=1)");
+    else {
+      git("push", "-q", "origin", "main");
+      log(`demo/hashwick on ${fullName} is back to its starting state: twelve tasks open`);
+    }
+  }
+  process.exit(0);
+}
 
 // ---- chain and server ------------------------------------------------------
 const acct = { server: privateKeyToAccount(keys.deployer_server!), attester: privateKeyToAccount(keys.attester!), sponsor: privateKeyToAccount(keys.requester!) };
@@ -68,13 +145,16 @@ const escrow = new Escrow(publicClient, wallet, escrowAddress, USDC);
 const store = new Store();
 settings.mention = false; // the contributors are not GitHub users; never notify strangers who share a name
 
-/** Pull requests are all opened by one account; the scenario's contributor is the author the server should see. */
+/**
+ * With one account, every pull request has the same author, so the server is told which
+ * contributor each belongs to. With separate identities it reads the real author.
+ */
 const personas = new Map<number, string>();
 const branches = new Map<number, string>();
-const real = new OctokitGitHub(process.env.GITHUB_TOKEN!, { graphql: false, login: me });
+const real = new OctokitGitHub(botToken, { graphql: false, login: botName });
 const github = new Proxy(real, {
   get(target, prop, receiver) {
-    if (prop === "getPull") {
+    if (prop === "getPull" && !separate) {
       return async (r: string, n: number) => {
         const pr = await target.getPull(r, n);
         return pr && personas.has(n) ? { ...pr, author: personas.get(n)! } : pr;
@@ -92,8 +172,6 @@ const service = new BountyService(
 const info = { network: `eip155:${CHAIN_ID}`, explorerUrl: EXPLORER, settler: "circle", bountyLabel: "bounty", escrow: escrowAddress };
 const app = createApp({ service, store, webhookSecret: "unused-in-this-run", publicUrl: "https://journeyman.example", info, fundRatePerMinute: 1000 });
 const appFetch: typeof fetch = async (input, init) => app.request(String(input), init as RequestInit);
-serveBoard(app);
-const server = serve({ fetch: app.fetch, port: PORT });
 
 // ---- GitHub Actions is the judge -------------------------------------------
 async function waitForCi(pr: number): Promise<{ conclusion: string; seconds: number; url: string }> {
@@ -135,12 +213,19 @@ const write = (changes: Record<string, string>) => {
 };
 const disclose = (body: string, who: string) =>
   body.replace("A person: @someone", "A person:").replace("@operator (model/tool: sim)", `@${me} (demo contributor \`${who}\`, scripted for the Journeyman live run)`);
+/** Commits and pushes as the contributor's own identity when it has one. */
+const commitAndPush = (who: string, branch: string, message: string) => {
+  const agent = agentFor(who);
+  git("add", "-A");
+  git(...(agent ? ["-c", `user.name=${agent.name}`, "-c", `user.email=${agent.email}`] : []), "commit", "-q", "-m", message);
+  git("push", "-q", agent ? remote(agent.token) : "origin", branch);
+};
 
 const stage: Stage = {
   t: { store },
   funders: [acct.sponsor],
   record: (n) => store.get(bountyIdOf(REPO, n)),
-  wallet: (name) => privateKeyToAccount(keccak256(toHex(`sim-wallet:${name}`))).address,
+  wallet: (name) => privateKeyToAccount(keccak256(toHex(`sim-wallet:${actorName(name)}`))).address,
   amount: (units) => fromBaseUnits(BigInt(units) * UNIT),
 
   async openTask(body = "", title = "Task") {
@@ -157,34 +242,32 @@ const stage: Stage = {
     if (res.status !== 200) log(`  ${await res.text()}`);
     return res.status;
   },
-  async comment(n, login, body) {
-    await octokit.issues.createComment({ owner, repo, issue_number: n, body: `${body}\n\n<sub>Demo contributor: ${login}</sub>` });
-    const result = await service.onComment(REPO, n, login, body);
-    log(`#${n}: ${login} says ${body} -> ${result}`);
+  async comment(n, persona, body) {
+    const agent = agentFor(persona);
+    await (agent?.octokit ?? octokit).issues.createComment({ owner, repo, issue_number: n, body: agent ? body : `${body}\n\n<sub>Demo contributor: ${persona}</sub>` });
+    const result = await service.onComment(REPO, n, actorName(persona), body);
+    log(`#${n}: ${actorName(persona)} says ${body} -> ${result}`);
     return result;
   },
-  async openPull(author, o) {
+  async openPull(persona, o) {
     const issue = linkedIssues(o.body)[0];
-    const branch = `demo/${author}-${issue}-${Date.now().toString(36)}`;
+    const agent = agentFor(persona);
+    const branch = `demo/${persona}-${issue}-${Date.now().toString(36)}`;
     git("fetch", "-q", "origin", "main");
     git("checkout", "-q", "-B", branch, "origin/main");
     write(o.changes ?? {});
-    git("add", "-A");
-    git("commit", "-q", "-m", o.title ?? `Work on #${issue}`);
-    git("push", "-q", "origin", branch);
-    const { data } = await octokit.pulls.create({ owner, repo, title: o.title ?? `Work on #${issue}`, head: branch, base: "main", body: disclose(o.body, author) });
-    personas.set(data.number, author);
+    commitAndPush(persona, branch, o.title ?? `Work on #${issue}`);
+    const { data } = await (agent?.octokit ?? octokit).pulls.create({ owner, repo, title: o.title ?? `Work on #${issue}`, head: branch, base: "main", body: disclose(o.body, persona) });
+    personas.set(data.number, persona);
     branches.set(data.number, branch);
-    log(`pull request #${data.number} by ${author} for #${issue}`);
+    log(`pull request #${data.number} by ${actorName(persona)} for #${issue}`);
     await service.onPullChanged(REPO, data.number);
     return data.number;
   },
   async pushPull(n, _files, changes) {
     git("checkout", "-q", branches.get(n)!);
     write(changes ?? {});
-    git("add", "-A");
-    git("commit", "-q", "-m", "Finish the fix: cover every case the task asks for");
-    git("push", "-q", "origin", branches.get(n)!);
+    commitAndPush(personas.get(n)!, branches.get(n)!, "Finish the fix: cover every case the task asks for");
     log(`pull request #${n}: new commit pushed`);
     await service.onPullChanged(REPO, n);
   },
@@ -205,11 +288,44 @@ const stage: Stage = {
 };
 
 // ---- before anything is created --------------------------------------------
+const before = { sponsor: await balance(acct.sponsor.address), server: await balance(acct.server.address), escrow: await balance(escrowAddress) };
+log(`repository ${fullName}; you are ${me}`);
+log(separate ? `bot: ${botName}; contributors: ${agents.map((a) => a.login).join(", ")}` : "one account does everything (no Apps found in server/.apps; see scripts/create-apps.ts)");
+log(`Arc testnet: sponsor holds ${fromBaseUnits(before.sponsor)} USDC, server ${fromBaseUnits(before.server)}, escrow ${fromBaseUnits(before.escrow)}`);
+if (CHECK) {
+  // Read-only: prove each identity can see the repository, and that the money is there.
+  const problems: string[] = [];
+  const can = async (who: string, o: Octokit) => {
+    try {
+      await o.issues.listForRepo({ owner, repo, per_page: 1 });
+      log(`  ok    ${who} can read ${fullName}`);
+    } catch (err) {
+      problems.push(`${who} cannot read ${fullName}: ${(err as Error).message}`);
+    }
+  };
+  await can(me, octokit);
+  if (separate) {
+    await can(botName, new Octokit({ auth: botToken }));
+    for (const a of agents) await can(a.login, a.octokit);
+  }
+  const perms = (await octokit.repos.get({ owner, repo })).data.permissions;
+  if (!perms?.push) problems.push(`${me} cannot push to ${fullName}`);
+  const needed = TASKS.reduce((n, t) => n + BigInt(t.units) * UNIT, 0n);
+  if (before.sponsor < needed) problems.push(`the sponsor needs ${fromBaseUnits(needed)} USDC and holds ${fromBaseUnits(before.sponsor)}`);
+  if (before.server < 100_000n) problems.push(`the server wallet needs about 0.1 USDC for gas and holds ${fromBaseUnits(before.server)}`);
+  if (((await publicClient.getCode({ address: escrowAddress })) ?? "0x") === "0x") problems.push(`no contract at ${escrowAddress}`);
+  const open = (await new Ci(PROJECT_DIR, clone).status()).failed.filter((name) => !name.startsWith("hidden"));
+  log(`  ${PROJECT_DIR} on main has ${open.length} open task${open.length === 1 ? "" : "s"}`);
+  if (open.length !== TASKS.length) problems.push(`${PROJECT_DIR} needs all ${TASKS.length} tasks open to start; run again with --reset to reopen them`);
+  for (const p of problems) log(`  FAIL  ${p}`);
+  log(problems.length ? "not ready" : `ready: ${TASKS.length} issues and about 15 pull requests would be created on ${fullName}`);
+  process.exit(problems.length ? 1 : 0);
+}
 const wanted = [...(parse(readFileSync(join(REPO_ROOT, ".github", "labels.yml"), "utf8")) as { name: string; color: string; description?: string }[]), { name: "demo", color: "c5def5", description: "Part of the Journeyman live demo run" }];
 const have = new Set((await octokit.paginate(octokit.issues.listLabelsForRepo, { owner, repo, per_page: 100 })).map((l) => l.name));
 for (const label of wanted) if (!have.has(label.name)) await octokit.issues.createLabel({ owner, repo, ...label });
-const before = { sponsor: await balance(acct.sponsor.address), server: await balance(acct.server.address), escrow: await balance(escrowAddress) };
-log(`as ${me} on ${fullName}; sponsor holds ${fromBaseUnits(before.sponsor)} USDC, server ${fromBaseUnits(before.server)}, escrow ${fromBaseUnits(before.escrow)}`);
+serveBoard(app);
+const server = serve({ fetch: app.fetch, port: PORT });
 log(`board on http://localhost:${PORT}`);
 
 type Frame = { dt: number; event: Omit<EventRecord, "id" | "at">; bounties: Partial<BountyRecord>[] };
@@ -226,7 +342,7 @@ store.onEvent((e) => {
 });
 
 // ---- run -------------------------------------------------------------------
-const ci = new GitHubCi(PROJECT_DIR);
+const ci = new GitHubCi(PROJECT_DIR, clone);
 await ci.status();
 const started = Date.now();
 const run = await playProject(stage, ci, PACE, (line) => {
@@ -270,13 +386,14 @@ const tasks = TASKS.map((t) => {
 });
 const contributors = [...new Set(run.submissions.map((s) => s.contributor))];
 const balances: Record<string, string> = {};
-for (const who of contributors) balances[who] = fromBaseUnits(await balance(stage.wallet(who)));
+for (const who of contributors) balances[actorName(who)] = fromBaseUnits(await balance(stage.wallet(who)));
 const report = {
   scenario: "open-source project (Hashwick), 12 tasks of 4 kinds, on a real repository",
   repository: `https://github.com/${fullName}`,
   chain: "Arc testnet (5042002), settled through Circle's facilitator",
   escrow: `${EXPLORER}/address/${escrowAddress}`,
-  github: "real issues, pull requests, CI runs and merges, all created by one account",
+  github: separate ? "real issues, pull requests, CI runs and merges; issues and merges by the maintainer, bot records by a GitHub App, claims and pull requests by agent Apps" : "real issues, pull requests, CI runs and merges, all created by one account",
+  identities: { maintainer: me, bot: botName, contributors: Object.fromEntries(CAST.map((p) => [p, actorName(p)])) },
   contributors: "scripted from an answer key (no model is writing the code)",
   events: "delivered to the server by the runner, not by webhooks",
   wallMinutes: Math.round((Date.now() - started) / 6000) / 10,

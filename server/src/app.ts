@@ -132,8 +132,9 @@ export function createApp({ service, store, webhookSecret, publicUrl, info, fund
         return c.json({ handled: "issue_reopened" });
       }
     }
-    // Comments on issues only (GitHub sends pull request comments here too), and never the bot's own.
-    if (event === "issue_comment" && body.action === "created" && body.issue && !body.issue.pull_request && body.comment?.user?.login && body.comment.user.type !== "Bot") {
+    // Comments on issues only (GitHub sends pull request comments here too). Agents may be bot accounts,
+    // so the only comments skipped are this server's own, which always carry its marker.
+    if (event === "issue_comment" && body.action === "created" && body.issue && !body.issue.pull_request && body.comment?.user?.login && !(body.comment.body ?? "").includes("<!-- journeyman:")) {
       const result = await service.onComment(repo, body.issue.number, body.comment.user.login, body.comment.body ?? "");
       return c.json({ handled: "comment", result });
     }

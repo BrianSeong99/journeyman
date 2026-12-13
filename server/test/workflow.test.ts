@@ -80,3 +80,18 @@ describe("rate limit", () => {
     expect((await call("2.2.2.2")).status).toBe(400);
   });
 });
+
+describe("GitHub App identity", () => {
+  it("signs a token GitHub can verify with the App's public key", async () => {
+    const { generateKeyPairSync, createVerify } = await import("node:crypto");
+    const { appJwt, botLogin, botEmail } = await import("../src/github-app.js");
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const jwt = appJwt({ id: 4242, pem: privateKey.export({ type: "pkcs1", format: "pem" }).toString() }, 1_800_000_000);
+    const [header, payload, signature] = jwt.split(".") as [string, string, string];
+    expect(JSON.parse(Buffer.from(header, "base64url").toString())).toEqual({ alg: "RS256", typ: "JWT" });
+    expect(JSON.parse(Buffer.from(payload, "base64url").toString())).toEqual({ iat: 1_799_999_970, exp: 1_800_000_540, iss: "4242" });
+    expect(createVerify("RSA-SHA256").update(`${header}.${payload}`).verify(publicKey, Buffer.from(signature, "base64url"))).toBe(true);
+    expect(botLogin({ slug: "nyx-journeyman" })).toBe("nyx-journeyman[bot]");
+    expect(botEmail({ slug: "nyx-journeyman", botUserId: 99 })).toBe("99+nyx-journeyman[bot]@users.noreply.github.com");
+  });
+});

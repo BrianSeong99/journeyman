@@ -212,4 +212,15 @@ describe("restart", () => {
     expect(reloaded.recentEvents().length).toBeGreaterThan(5);
     expect(JSON.parse(readFileSync(dataFile, "utf8")).bounties.length).toBeGreaterThan(5);
   });
+  it("an agent that is a bot account can claim; the server's own comments are never read as commands", async () => {
+    t.github.addIssue(REPO, { number: 77, labels: ["bounty"] });
+    await t.webhook("issues", { action: "labeled", repository: { full_name: REPO }, issue: { number: 77 }, label: { name: "bounty" } });
+    const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo: REPO, issue: 77, amount: "1" }) };
+    expect((await payFetch("http://journeyman.local/fund", init, t.accounts.requester, { maxAmount: 10_000_000n, fetch: t.appFetch })).status).toBe(200);
+    const comment = (login: string, type: string, body: string) => t.webhook("issue_comment", { action: "created", repository: { full_name: REPO }, issue: { number: 77 }, comment: { body, user: { login, type } } });
+    const own = await comment("journeyman-escrow[bot]", "Bot", "/claim\n\n<!-- journeyman:claim -->");
+    expect(await own.json()).toMatchObject({ ignored: "issue_comment.created" });
+    const agent = await comment("nyx-journeyman[bot]", "Bot", "/claim");
+    expect(await agent.json()).toMatchObject({ handled: "comment", result: "claimed" });
+  });
 });

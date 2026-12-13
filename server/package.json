@@ -18,7 +18,9 @@
     "demo:local": "tsx scripts/demo-local.ts",
     "sim": "tsx sim/run.ts",
     "labels": "tsx scripts/labels.ts",
-    "demo:project": "tsx scripts/demo-project.ts"
+    "demo:project": "tsx scripts/demo-project.ts",
+    "live": "tsx scripts/run-github.ts",
+    "apps": "tsx scripts/create-apps.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
