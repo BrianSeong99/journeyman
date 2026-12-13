@@ -20,7 +20,9 @@
     "labels": "tsx scripts/labels.ts",
     "demo:project": "tsx scripts/demo-project.ts",
     "live": "tsx scripts/run-github.ts",
-    "apps": "tsx scripts/create-apps.ts"
+    "apps": "tsx scripts/create-apps.ts",
+    "sandbox": "tsx scripts/sandbox.ts",
+    "adopt": "tsx scripts/adopt.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

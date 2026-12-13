@@ -19,6 +19,8 @@ A real run on this repository, sped up four times. A sponsor funds twelve tasks 
 
 Start with the laptop run. It takes about two minutes and shows everything the testnet run does.
 
+To learn how it works and set it up on your own repository, follow the [tutorial](tutorial/README.md): eight steps, each one a prompt you paste into a coding agent.
+
 ## Work on a task
 
 Everything a contributor does happens on GitHub.

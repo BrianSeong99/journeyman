@@ -16,6 +16,10 @@
     "dev:web": "npm run dev --workspace web",
     "demo:local": "cd contracts && forge build && cd .. && npm run build:web && npm run demo:local --workspace server",
     "sim": "npm run sim -w server",
-    "demo:project": "cd contracts && forge build && cd .. && npm run build:web && npm run demo:project --workspace server"
+    "demo:project": "cd contracts && forge build && cd .. && npm run build:web && npm run demo:project --workspace server",
+    "sandbox": "npm run sandbox --workspace server --",
+    "adopt": "npm run adopt --workspace server --",
+    "labels": "npm run labels --workspace server --",
+    "fund": "npm run fund --workspace server --"
   }
 }
