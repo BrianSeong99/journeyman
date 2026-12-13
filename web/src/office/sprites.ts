@@ -234,7 +234,7 @@ export function background(): HTMLCanvasElement {
   for (let y = 0; y < GH; y++) {
     for (let x = 0; x < GW; x++) {
       const p = iso(x + 0.5, y + 0.5);
-      const lane = y >= 5 && y < 9;
+      const lane = y >= HUB.corridor.y0 && y < HUB.corridor.y1;
       const alt = (x + y) % 2;
       diamond(ctx, p.x, p.y, lane ? (alt ? "#e3ddcf" : "#dbd4c4") : alt ? "#efe6d2" : "#e8dec7");
     }
@@ -277,7 +277,7 @@ export function background(): HTMLCanvasElement {
         ctx.fillRect(px, py - WALL + 5, 1, 2);
         ctx.fillRect(px, py - WALL + 27, 1, 2);
       }
-    } else if ((t > 1.2 && t < 3.6) || (t > 10.4 && t < 12.8)) {
+    } else if ((t > 0.6 && t < 2.4) || (t > 7 && t < 8.6)) {
       ctx.fillStyle = "#9fdcf2";
       ctx.fillRect(px, py - WALL + 8, 1, 14);
       ctx.fillStyle = "#fffdf2";
@@ -292,7 +292,7 @@ export function background(): HTMLCanvasElement {
     column(px, py, t, false);
     // a row of windows, with a gap for the door
     const pane = (t - 0.8) % 3;
-    if (t > 0.8 && t < GW - 0.6 && pane < 2.3 && (t < 9 || t > 11)) {
+    if (t > 0.8 && t < GW - 0.3 && pane < 2.3 && Math.abs(t - HUB.door.x) > 0.9) {
       const frame = pane < 0.1 || pane > 2.2 || Math.abs(pane - 1.15) < 0.06;
       ctx.fillStyle = frame ? "#fffdf2" : "#9fdcf2";
       ctx.fillRect(px, py - WALL + 8, 1, 14);
@@ -300,12 +300,12 @@ export function background(): HTMLCanvasElement {
       ctx.fillRect(px, py - WALL + 7, 1, 1);
       ctx.fillRect(px, py - WALL + 22, 1, 1);
     }
-    if (t > 9.5 && t < 10.5) {
+    if (Math.abs(t - HUB.door.x) < 0.5) {
       // the door
-      const edge = t - 9.5 < 0.1 || 10.5 - t < 0.1;
+      const edge = Math.abs(t - HUB.door.x) > 0.4;
       ctx.fillStyle = edge ? "#5a4028" : "#8a6a4a";
       ctx.fillRect(px, py - 27, 1, 27);
-      if (Math.abs(t - 10.25) < 0.06) {
+      if (Math.abs(t - HUB.door.x - 0.25) < 0.06) {
         ctx.fillStyle = "#ffd23f";
         ctx.fillRect(px, py - 13, 1, 2);
       }

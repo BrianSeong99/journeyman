@@ -34,7 +34,7 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
       c.style.height = `${c.height * scale}px`;
       ox = Math.floor((c.width - world.w) / 2);
       oy = Math.floor((c.height - world.h) / 2);
-      overlay.current!.style.setProperty("--px", `${Math.max(1, scale)}`);
+      (frame.current!.parentElement as HTMLElement).style.setProperty("--px", `${Math.max(1, scale)}`);
     };
     const observer = new ResizeObserver(fit);
     observer.observe(frame.current!);
@@ -111,6 +111,14 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
         <p>Open-source tasks, paid on merge</p>
         <a href="#board">Open the board</a>
         <span> · {network || "Arc"}</span>
+      <ul className="office-legend" aria-label="Ticket colours">
+          {Object.values(KINDS).map((k) => (
+            <li key={k.name}>
+              <span className="office-chip" style={{ background: k.color }} />
+              {k.name}
+            </li>
+          ))}
+        </ul>
       </header>
 
       <dl className="office-panel office-stats">
@@ -131,15 +139,6 @@ export function Office({ bounties, events, info, error }: { bounties: Bounty[]; 
           <dd>{stats.shipped}</dd>
         </div>
       </dl>
-
-      <ul className="office-panel office-legend" aria-label="Ticket colours">
-        {Object.values(KINDS).map((k) => (
-          <li key={k.name}>
-            <span className="office-chip" style={{ background: k.color }} />
-            {k.name}
-          </li>
-        ))}
-      </ul>
 
       <section className="office-panel office-feed" aria-label="Ledger">
         <h2>Ledger</h2>

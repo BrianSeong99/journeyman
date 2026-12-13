@@ -74,7 +74,8 @@ body {
   overflow: hidden;
   color: var(--ink);
   font-family: "Pixelify Sans", ui-monospace, monospace;
-  font-size: 16px;
+  /* Text grows with the pixel scale of the room, so a bigger room means bigger words. */
+  font-size: clamp(11px, calc(5.4px * var(--px, 2)), 30px);
   line-height: 1.25;
   background-color: var(--grass);
   background-image: radial-gradient(#62a070 1.5px, transparent 1.5px), radial-gradient(#7dba89 1.5px, transparent 1.5px);
@@ -134,14 +135,14 @@ body {
 .office-panel {
   position: absolute;
   margin: 0;
-  padding: 10px 14px;
+  padding: 0.6em 0.9em;
   background: var(--paper);
   border: var(--u) solid var(--ink);
   box-shadow: 5px 5px 0 var(--ink);
 }
 .office-panel h2 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 0.938em;
   font-weight: 700;
 }
 .office-panel ol {
@@ -155,7 +156,7 @@ body {
 }
 .office-title h1 {
   margin: 0;
-  font-size: 34px;
+  font-size: 2.125em;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.01em;
@@ -164,10 +165,10 @@ body {
   margin: 6px 0 4px;
 }
 .office-title span {
-  font-size: 14px;
+  font-size: 0.875em;
 }
 .office-title a {
-  font-size: 14px;
+  font-size: 0.875em;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -180,25 +181,25 @@ body {
   top: 20px;
   display: grid;
   grid-template-columns: repeat(2, auto);
-  gap: 6px 22px;
+  gap: 0.3em 1.3em;
 }
 .office-stats dt {
-  font-size: 13px;
+  font-size: 0.812em;
 }
 .office-stats dd {
   margin: 0;
-  font-size: 22px;
+  font-size: 1.375em;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .office-legend {
-  left: 20px;
-  top: 148px;
   display: flex;
-  gap: 12px;
-  padding: 6px 10px;
+  gap: 0.8em;
+  margin: 0.5em 0 0;
+  padding: 0.45em 0 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 0.82em;
+  border-top: 2px solid var(--ink);
 }
 .office-legend li {
   display: flex;
@@ -208,11 +209,11 @@ body {
 .office-feed {
   left: 20px;
   bottom: 20px;
-  width: min(330px, 27vw);
+  width: min(21em, 30vw);
 }
 .office-feed li {
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: 0.844em;
   text-overflow: ellipsis;
   white-space: nowrap;
   opacity: 0.6;
@@ -224,32 +225,32 @@ body {
 .office-payroll {
   right: 20px;
   bottom: 20px;
-  min-width: 190px;
+  min-width: 12em;
 }
 .office-payroll li {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 0.875em;
 }
 .office-payroll b {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 .office-chip {
-  width: 10px;
-  height: 10px;
+  width: 0.65em;
+  height: 0.65em;
   border: 2px solid var(--ink);
 }
 .office-caption {
   position: absolute;
   left: 50%;
   bottom: 22px;
-  max-width: min(520px, 40vw);
+  max-width: min(30em, 38vw);
   margin: 0;
   padding: 8px 14px;
   transform: translateX(-50%);
-  font-size: 17px;
+  font-size: 1.062em;
   font-weight: 600;
   text-align: center;
   color: #fff;
@@ -275,7 +276,7 @@ body {
     display: none;
   }
   .office-title h1 {
-    font-size: 22px;
+    font-size: 1.375em;
   }
   .office-title p {
     display: none;
@@ -284,15 +285,25 @@ body {
     padding: 8px 10px;
   }
   .office-stats dd {
-    font-size: 16px;
+    font-size: 1.0em;
   }
   .office-caption {
     max-width: 90vw;
-    font-size: 14px;
+    font-size: 0.875em;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .office-caption {
     animation: none;
+  }
+}
+
+/* Square and tall frames (social video): less room beside the caption. */
+@media (max-aspect-ratio: 5/4) and (min-width: 821px) {
+  .office-feed {
+    width: 17em;
+  }
+  .office-caption {
+    max-width: 34vw;
   }
 }

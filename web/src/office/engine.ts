@@ -194,14 +194,14 @@ export class Office {
   private plan(a: Actor): { key: string; at: Pt } {
     const queue = this.reviewers();
     const place = queue.indexOf(a.name);
-    if (place >= 0) return { key: `queue${place}`, at: { x: HUB.queue.x + (place % 4) * 0.8, y: HUB.queue.y + Math.floor(place / 4) * 0.7 } };
+    if (place >= 0) return { key: `queue${place}`, at: { x: HUB.queue.x + (place % 4) * 0.75, y: HUB.queue.y + Math.floor(place / 4) * 0.7 } };
     const job = this.bounties.find((b) => b.status === "funded" && b.claim?.by === a.name);
-    if (job && !a.picked.has(job.bountyId)) return { key: `board:${job.bountyId}`, at: { x: HUB.boardStand.x + 0.3, y: HUB.board.y0 + 0.4 + ((this.papers.get(job.bountyId)?.slot ?? 0) % HUB.board.cols) * 0.45 } };
+    if (job && !a.picked.has(job.bountyId)) return { key: `board:${job.bountyId}`, at: { x: HUB.boardStand.x + 0.3, y: HUB.board.y0 + 0.4 + ((this.papers.get(job.bountyId)?.slot ?? 0) % HUB.board.cols) * 0.55 } };
     return { key: "seat", at: a.seat };
   }
 
   private route(from: Pt, to: Pt, lane: number): Pt[] {
-    const inCorridor = (p: Pt) => p.y > 5 && p.y < 9;
+    const inCorridor = (p: Pt) => p.y > HUB.corridor.y0 && p.y < HUB.corridor.y1;
     const pts: Pt[] = [];
     if (!inCorridor(from)) pts.push({ x: from.x, y: lane });
     if (!inCorridor(to)) pts.push({ x: to.x, y: lane });
@@ -237,7 +237,7 @@ export class Office {
       const want = this.plan(a);
       if (want.key !== a.goal) {
         a.goal = want.key;
-        a.path = this.route(a.pos, want.at, HUB.lane - 0.9 + (lane++ % 5) * 0.45);
+        a.path = this.route(a.pos, want.at, HUB.lane - 0.6 + (lane++ % 4) * 0.4);
       }
       let step = SPEED * dt;
       while (step > 0 && a.path.length) {
@@ -289,7 +289,7 @@ export class Office {
     put(P.vault!, HUB.vault.x, HUB.vault.y);
     put(P.review!, HUB.reviewDesk.x, HUB.reviewDesk.y);
     put(P.crate!, HUB.crate.x, HUB.crate.y);
-    for (const [x, y] of [[19.4, 0.6], [0.6, 13.4], [19.4, 13.4], [12.6, 5.5], [9.3, 4.6], [10.7, 9.4]] as const) put(P.plant!, x, y);
+    for (const [x, y] of [[11.4, 0.6], [0.6, 8.4], [11.4, 8.4], [3.8, 1.2]] as const) put(P.plant!, x, y);
 
     const actor = (a: Actor, tag: boolean) => {
       const moving = a.path.length > 0;

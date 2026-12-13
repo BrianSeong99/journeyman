@@ -2,9 +2,9 @@
 export const TW = 32;
 export const TH = 16;
 export const WALL = 34;
-export const GW = 20;
-export const GH = 14;
-const PAD = 8;
+export const GW = 12;
+export const GH = 9;
+const PAD = 6;
 export const ORIGIN = { x: (GH * TW) / 2 + PAD, y: WALL + 14 };
 export const WORLD = { w: ((GW + GH) * TW) / 2 + PAD * 2, h: ((GW + GH) * TH) / 2 + WALL + 14 + 16 };
 
@@ -23,8 +23,12 @@ export const KINDS: Record<string, { name: string; color: string }> = {
 };
 export const kindOf = (role?: string) => KINDS[role ?? ""] ?? { name: role ?? "Task", color: "#8a8fa6" };
 
-/** Desk centres: two rows at the back and two at the front, with a lane down the middle from the door. */
-export const DESKS: Pt[] = [1.7, 3.7, 10.3, 12.3].flatMap((y) => [1.6, 4.6, 7.6, 12.4, 15.4, 18.4].map((x) => ({ x, y })));
+/** Desk centres: a row at the back and a row at the front, with the lane between them. */
+export const DESKS: Pt[] = [
+  // The back row leaves a gap so nobody sits hidden behind the vault.
+  ...[1.6, 6.0, 8.2].map((x) => ({ x, y: 1.3 })),
+  ...[1.3, 3.4, 5.5, 7.6, 9.7].map((x) => ({ x, y: 7.2 })),
+];
 /** The worker stands at the near side of the desk, in view. */
 export const seatOf = (desk: Pt): Pt => ({ x: desk.x + 0.62, y: desk.y + 0.62 });
 
@@ -37,16 +41,18 @@ export function bodyColor(name: string): string {
 }
 
 export const HUB = {
-  lane: 6.9,
-  boardStand: { x: 0.9, y: 7 },
+  /** The strip of floor between the two rows of desks, where people walk. */
+  corridor: { y0: 3, y1: 6 },
+  lane: 4.9,
+  boardStand: { x: 0.9, y: 4.8 },
   /** The job board hangs on the left wall along these tiles. */
-  board: { y0: 5.35, y1: 8.65, cols: 7, rows: 2 },
-  vault: { x: 6.4, y: 6.4 },
-  reviewDesk: { x: 16, y: 6.3 },
-  reviewer: { x: 14.8, y: 6.9 },
-  queue: { x: 16.2, y: 7.6 },
-  crate: { x: 18.4, y: 5.6 },
-  /** The door is in the middle of the back wall. */
-  door: { x: 10, y: 0.5 },
-  backer: { x: 10, y: 1.3 },
+  board: { y0: 2.9, y1: 6.5, cols: 6, rows: 2 },
+  vault: { x: 6.3, y: 3.8 },
+  reviewDesk: { x: 9.0, y: 4.2 },
+  reviewer: { x: 7.9, y: 5.0 },
+  queue: { x: 9.0, y: 5.6 },
+  crate: { x: 11.2, y: 3.0 },
+  /** The door is in the back wall. */
+  door: { x: 10.4, y: 0.5 },
+  backer: { x: 10.4, y: 1.4 },
 };
