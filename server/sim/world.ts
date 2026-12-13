@@ -18,8 +18,8 @@ export const REPO = "journeyman-sim/widgets";
 export const UNIT = 10n; // 0.00001 USDC in base units
 const json = { "content-type": "application/json" };
 
-export const taskBody = (o: { doneWhen?: string; scope?: string[] } = {}) =>
-  [`### Goal`, ``, `Make the failing case pass.`, ``, `### Done when`, ``, o.doneWhen ?? "`npm test` passes.", ``, `### Files in scope`, ``, ...(o.scope ?? ["src/", "test/"]), ``, `### Out of scope`, ``, `CI config.`, ``, `### Size`, ``, `S (under an hour)`].join("\n");
+export const taskBody = (o: { doneWhen?: string; scope?: string[]; role?: string } = {}) =>
+  [...(o.role ? [`### Role`, ``, o.role, ``] : []), `### Goal`, ``, `Make the failing case pass.`, ``, `### Done when`, ``, o.doneWhen ?? "`npm test` passes.", ``, `### Files in scope`, ``, ...(o.scope ?? ["src/", "test/"]), ``, `### Out of scope`, ``, `CI config.`, ``, `### Size`, ``, `S (under an hour)`].join("\n");
 
 export const prBody = (o: { issues: number[]; wallet?: string; by?: "agent" | "person" | null }) =>
   [
@@ -38,6 +38,8 @@ export class World {
   readonly http = new Map<string, number>();
   readonly clock: { now: number };
   funders: PrivateKeyAccount[] = [];
+  /** The repository the actors work in. */
+  repo: string = REPO;
 
   private constructor(
     readonly t: Awaited<ReturnType<typeof setup>>,
@@ -71,23 +73,23 @@ export class World {
   }
 
   async hook(event: string, body: Record<string, unknown>, secret?: string) {
-    const res = await this.t.webhook(event, { repository: { full_name: REPO }, ...body }, secret);
+    const res = await this.t.webhook(event, { repository: { full_name: this.repo }, ...body }, secret);
     this.count("webhook", res.status);
     return res;
   }
 
-  issue = (n: number) => this.t.github.issues.get(`${REPO}#${n}`)!;
-  pull = (n: number) => this.t.github.pulls.get(`${REPO}#${n}`)!;
-  record = (n: number) => this.t.store.get(bountyIdOf(REPO, n));
-  chain = (n: number) => this.t.escrow.read(bountyIdOf(REPO, n));
+  issue = (n: number) => this.t.github.issues.get(`${this.repo}#${n}`)!;
+  pull = (n: number) => this.t.github.pulls.get(`${this.repo}#${n}`)!;
+  record = (n: number) => this.t.store.get(bountyIdOf(this.repo, n));
+  chain = (n: number) => this.t.escrow.read(bountyIdOf(this.repo, n));
   stage = (n: number) => this.issue(n).labels.filter((l) => (STAGE_LABELS as readonly string[]).includes(l));
-  botComments = (n: number) => this.t.github.comments.filter((c) => c.number === n && c.repo === REPO);
+  botComments = (n: number) => this.t.github.comments.filter((c) => c.number === n && c.repo === this.repo);
   amount = (units: number) => fromBaseUnits(BigInt(units) * UNIT);
 
   // ---- issues ----
-  async openTask(body = taskBody()) {
+  async openTask(body = taskBody(), title?: string) {
     const n = ++this.n;
-    this.t.github.addIssue(REPO, { number: n, title: `Task ${n}`, body, labels: ["bounty"] });
+    this.t.github.addIssue(this.repo, { number: n, title: title ?? `Task ${n}`, body, labels: ["bounty"] });
     await this.hook("issues", { action: "labeled", issue: { number: n }, label: { name: "bounty" } });
     return n;
   }
@@ -110,14 +112,14 @@ export class World {
 
   // ---- money ----
   async fund(n: number, funder: PrivateKeyAccount, units: number) {
-    const init = { method: "POST", headers: json, body: JSON.stringify({ repo: REPO, issue: n, amount: this.amount(units) }) };
+    const init = { method: "POST", headers: json, body: JSON.stringify({ repo: this.repo, issue: n, amount: this.amount(units) }) };
     const res = await payFetch("http://journeyman.local/fund", init, funder, { maxAmount: 1_000_000n, fetch: this.t.appFetch });
     this.count("fund", res.status);
     return res.status;
   }
   /** Pays less than the price that was quoted. */
   async underpay(n: number, funder: PrivateKeyAccount, units: number) {
-    const init = { method: "POST", headers: json, body: JSON.stringify({ repo: REPO, issue: n, amount: this.amount(units) }) };
+    const init = { method: "POST", headers: json, body: JSON.stringify({ repo: this.repo, issue: n, amount: this.amount(units) }) };
     const first = await this.t.app.request("/fund", init);
     const { accepts } = b64decode(first.headers.get(HEADER_REQUIRED)!) as { accepts: PaymentRequirements[] };
     const cheap = await signPayment(funder, { ...accepts[0]!, amount: "1" });
@@ -130,8 +132,8 @@ export class World {
   // ---- pull requests ----
   async openPull(author: string, o: { body: string; files?: string[]; base?: string }) {
     const n = ++this.n;
-    this.t.github.addPull(REPO, { number: n, author, body: o.body, baseRef: o.base ?? "main" });
-    this.t.github.files.set(`${REPO}#${n}`, o.files ?? ["src/widget.ts", "test/widget.test.ts"]);
+    this.t.github.addPull(this.repo, { number: n, author, body: o.body, baseRef: o.base ?? "main" });
+    this.t.github.files.set(`${this.repo}#${n}`, o.files ?? ["src/widget.ts", "test/widget.test.ts"]);
     await this.hook("pull_request", { action: "opened", pull_request: { number: n } });
     return n;
   }
@@ -154,7 +156,7 @@ export class World {
     for (let i = 0; i < deliveries; i++) events.push(() => this.hook("pull_request", { action: "closed", pull_request: { number: n, merged: true } }));
     if (pr.baseRef === pr.defaultBranch) {
       for (const i of linkedIssues(pr.body)) {
-        const issue = this.t.github.issues.get(`${REPO}#${i}`);
+        const issue = this.t.github.issues.get(`${this.repo}#${i}`);
         if (issue?.state === "open") {
           issue.state = "closed";
           events.push(() => this.hook("issues", { action: "closed", issue: { number: i, state_reason: "completed" } }));

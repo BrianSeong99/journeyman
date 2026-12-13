@@ -17,7 +17,8 @@
     "claim": "tsx scripts/claim.ts",
     "demo:local": "tsx scripts/demo-local.ts",
     "sim": "tsx sim/run.ts",
-    "labels": "tsx scripts/labels.ts"
+    "labels": "tsx scripts/labels.ts",
+    "demo:company": "tsx scripts/demo-company.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

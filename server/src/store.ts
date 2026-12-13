@@ -23,6 +23,10 @@ export interface BountyRecord {
   payoutTx?: `0x${string}`;
   /** Task size from the issue form. */
   size?: "S" | "M" | "L";
+  /** Kind of work, from the issue form: research, design, engineering, marketing, legal, operations. */
+  role?: string;
+  /** Login of the author whose merged pull request was paid. */
+  paidTo?: string;
   /** Who said they are working on it. A courtesy hold, not a lock. */
   claim?: { by: string; at: number; expiresAt: number };
   /** Everyone who has held a claim here. One claim per person per issue. */

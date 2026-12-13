@@ -211,7 +211,7 @@ export class BountyService {
       if (existing && existing.status !== "open") return; // money is already in; the task is fixed
 
       const task = parseTask(info.body);
-      this.deps.store.upsert({ bountyId, repo, issue, title: info.title, issueUrl: info.url, status: "open", size: task.size ?? undefined });
+      this.deps.store.upsert({ bountyId, repo, issue, title: info.title, issueUrl: info.url, status: "open", size: task.size ?? undefined, role: task.role ?? undefined });
       if (!existing) this.deps.store.log("opened", `${repo}#${issue} is open for funding`, { bountyId });
 
       if (this.requireForm && task.missing.length > 0) {
@@ -382,7 +382,7 @@ export class BountyService {
     if (!worker) return hold("no_wallet", `no payout wallet in pull request #${pr.number}`);
 
     const signature = before?.releaseSignature ?? (await this.deps.attester.signRelease(bountyId, worker, pr.number));
-    this.deps.store.patch(bountyId, { pr: pr.number, prUrl: pr.url, worker, releaseSignature: signature, held: undefined });
+    this.deps.store.patch(bountyId, { pr: pr.number, prUrl: pr.url, worker, paidTo: pr.author, releaseSignature: signature, held: undefined });
     if (!before?.releaseSignature) this.deps.store.log("release_signed", `${repo}#${issue}: release signed for ${worker}`, { bountyId });
 
     let payoutTx: `0x${string}` | undefined;

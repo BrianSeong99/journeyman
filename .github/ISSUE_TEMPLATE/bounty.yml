@@ -47,6 +47,20 @@ body:
       label: Context
       description: Links, error output, how to reproduce. Optional.
   - type: dropdown
+    id: role
+    attributes:
+      label: Role
+      description: The kind of work, so the right workers find it.
+      options:
+        - Engineering
+        - Research
+        - Design
+        - Marketing
+        - Legal
+        - Operations
+    validations:
+      required: true
+  - type: dropdown
     id: size
     attributes:
       label: Size
