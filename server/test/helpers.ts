@@ -88,7 +88,7 @@ export async function setup(port: number, overrides: { autoSubmit?: boolean } = 
       maxTimeoutSeconds: 300,
     },
   );
-  const app = createApp({ service, store, webhookSecret: WEBHOOK_SECRET, publicUrl: "http://journeyman.local", info: { bountyLabel: "bounty" } });
+  const app = createApp({ service, store, webhookSecret: WEBHOOK_SECRET, publicUrl: "http://journeyman.local", info: { name: "journeyman", network: "eip155:31337", escrow: escrowAddress, usdc, settler: "local", explorerUrl: "http://explorer.local", bountyLabel: "bounty" } });
 
   /** fetch() bound to the in-process app, so the buyer client can be used unchanged. */
   const appFetch: typeof fetch = async (input, init) => app.request(String(input), init as RequestInit);

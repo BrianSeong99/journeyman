@@ -1,7 +1,5 @@
 import "dotenv/config";
 import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
-import { existsSync } from "node:fs";
 import { privateKeyToAccount } from "viem/accounts";
 import { escrowAbi } from "./abi.js";
 import { createApp } from "./app.js";
@@ -12,6 +10,7 @@ import { FakeGitHub, OctokitGitHub } from "./github.js";
 import { BountyService } from "./service.js";
 import { CircleFacilitatorSettler } from "./settle/circle.js";
 import { LocalSettler } from "./settle/local.js";
+import { serveBoard } from "./static.js";
 import { Store } from "./store.js";
 
 const config = loadConfig();
@@ -70,11 +69,7 @@ const app = createApp({
 });
 
 // Serve the board if it has been built (npm run build in ../web).
-const webDist = new URL("../../web/dist", import.meta.url).pathname;
-if (existsSync(webDist)) {
-  app.use("/*", serveStatic({ root: webDist }));
-  app.get("*", serveStatic({ path: `${webDist}/index.html` }));
-}
+serveBoard(app);
 
 // When workers claim with their own wallet, the server learns about it from the chain.
 publicClient.watchContractEvent({

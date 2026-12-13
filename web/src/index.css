@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --color-denim: #1f2a44;
+  --color-denim-soft: #33415f;
+  --color-chalk: #e9edf2;
+  --color-chalk-deep: #d7dde6;
+  --color-ticket: #ffffff;
+  --color-slate: #5b6578;
+  --color-brass: #b8862b;
+  --color-brass-pale: #f6ecd3;
+  --color-paid: #2e7d5b;
+  --color-paid-pale: #dcefe6;
+  --color-held: #a2452f;
+
+  --font-display: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-chalk);
+  color: var(--color-denim);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum";
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+/* The punched notch on the left edge of a job ticket. */
+.ticket {
+  position: relative;
+  background: var(--color-ticket);
+  border-radius: 6px 14px 14px 6px;
+  box-shadow: 0 1px 0 var(--color-chalk-deep), 0 8px 18px -12px rgb(31 42 68 / 0.45);
+}
+.ticket::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--color-chalk);
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.9);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-9deg) scale(1);
+  }
+}
+.stamp {
+  animation: stamp 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp {
+    animation: none;
+    transform: rotate(-9deg);
+  }
+}
