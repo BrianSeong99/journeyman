@@ -8,7 +8,7 @@ import { digestOf, equal, prf, randomSeed, sha256 } from "./hash.js";
 export type W = 4 | 16 | 256;
 
 export function params(w: number) {
-  if (w !== 4 && w !== 16 && w !== 256) throw new Error(`unsupported w: ${w}`);
+  if (w !== 16) throw new Error(`unsupported w: ${w}`);
   const bits = Math.log2(w);
   const len1 = 256 / bits;
   const len2 = Math.floor(Math.log2(len1 * (w - 1)) / bits) + 1;
@@ -31,7 +31,6 @@ export function digits(digest: Uint8Array, w: number = 16): number[] {
     out.push((digest[at >> 3]! >> (8 - bits - (at & 7))) & (w - 1));
   }
   let checksum = 0;
-  for (const d of out) checksum += w - 1 - d;
   for (let i = len2 - 1; i >= 0; i--) out.push(Math.floor(checksum / w ** i) % w);
   return out;
 }

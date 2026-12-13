@@ -2,14 +2,14 @@
 
 Hash-based signatures in a few hundred lines of TypeScript: Lamport, Winternitz (WOTS) and a Merkle tree on top. Their security rests only on SHA-256, which is why schemes like these are the conservative choice against quantum computers.
 
-**This project is a demo target.** It exists so Journeyman's task board has real, checkable work to pay for. This copy is the live one: its open tasks are real issues on this repository, and pull requests against this folder are judged by `ci/judge.mjs` and paid on merge. `projects/hashwick` is the untouched starting point the offline simulation uses. It is not audited; read the [security notes](docs/security-notes.md) before borrowing anything.
+**This project is a demo target.** It exists so Journeyman's task board has real, checkable work to pay for. This copy is the live one: its open tasks are real issues on this repository, and pull requests against this folder are judged by `ci/judge.mjs` and paid on merge. `projects/hashwick` is the untouched starting point the offline simulation uses. It is not audited; read the [security notes](docs/security.md) before borrowing anything.
 
 ## Quickstart
 
 ```ts
 import { wots } from "hashwick";
 
-const key = wots.generateKey();
+const key = wots.keygen();
 const signature = wots.sign(key, "pay 5 USDC to alice");
 
 if (!wots.verify(key.public, "pay 5 USDC to alice", signature)) throw new Error("should verify");
@@ -33,7 +33,7 @@ The price of resting on hashes alone is size. For comparison, an ECDSA signature
 
 | Scheme | Signature bytes |
 | --- | --- |
-| Lamport | 8,192 |
+| Lamport | 4,096 |
 | WOTS, w = 4 | 4,256 |
 | WOTS, w = 16 | 2,144 |
 | WOTS, w = 256 | 1,088 |
