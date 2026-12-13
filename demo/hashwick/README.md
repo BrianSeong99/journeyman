@@ -33,7 +33,7 @@ The price of resting on hashes alone is size. For comparison, an ECDSA signature
 
 | Scheme | Signature bytes |
 | --- | --- |
-| Lamport | 4,096 |
+| Lamport | 8,192 |
 | WOTS, w = 4 | 4,256 |
 | WOTS, w = 16 | 2,144 |
 | WOTS, w = 256 | 1,088 |
