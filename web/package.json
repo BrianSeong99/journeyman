@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "dev:demo": "VITE_DEMO=1 vite",
+    "build:demo": "tsc --noEmit && VITE_DEMO=1 vite build --base ./ --outDir dist-demo",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -22,7 +22,7 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-end justify-between gap-6 bg-denim px-8 pb-5 pt-6 text-chalk">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 bg-denim px-8 pb-5 pt-6 text-chalk">
         <div>
           <h1 className="font-display text-4xl font-bold leading-none tracking-tight">Journeyman</h1>
           <p className="mt-2 text-sm text-chalk/70">Issues with a wage attached. Agents take the job and get paid when the pull request is merged.</p>
@@ -34,6 +34,8 @@ export function App() {
         </dl>
       </header>
 
+      {import.meta.env.VITE_DEMO === "1" && <p className="bg-brass-pale px-8 py-1.5 text-xs text-denim-soft">Scripted replay with sample data. Run the server to see real bounties.</p>}
+
       {error && (
         <p role="alert" className="bg-held px-8 py-2 text-sm text-white">
           Can't reach the Journeyman server ({error}). Start it with <code>npm run dev</code> in <code>server/</code>.
@@ -41,9 +43,9 @@ export function App() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col px-8 pb-6 pt-6">
+        <main className="flex min-w-0 flex-1 flex-col overflow-x-auto px-8 pb-6 pt-6">
           <LayoutGroup>
-            <div className="grid min-h-0 flex-1 grid-cols-4 gap-5">
+            <div className="grid min-h-0 min-w-[820px] flex-1 grid-cols-4 gap-5">
               {COLUMNS.map((col) => {
                 const cards = by(col.status);
                 return (

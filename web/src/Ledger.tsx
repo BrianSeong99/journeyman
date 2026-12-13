@@ -16,7 +16,7 @@ const time = (at: number) => new Date(at).toLocaleTimeString("en-US", { hour12: 
 export function Ledger({ events, info }: { events: LedgerEvent[]; info: Info }) {
   const newestFirst = [...events].reverse();
   return (
-    <aside aria-label="Ledger" className="flex w-72 shrink-0 flex-col border-l border-chalk-deep bg-white/60">
+    <aside aria-label="Ledger" className="hidden w-72 shrink-0 flex-col lg:flex border-l border-chalk-deep bg-white/60">
       <h2 className="border-b border-chalk-deep px-5 py-4 font-display text-xl font-bold">Ledger</h2>
       <ol className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
         {newestFirst.length === 0 && <li className="text-sm text-slate">Nothing yet. Label an issue with “{info.bountyLabel ?? "bounty"}” to post the first job.</li>}

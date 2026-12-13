@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { demoInfo, playDemo } from "./demo";
+
+const DEMO = import.meta.env.VITE_DEMO === "1";
 
 export type BountyStatus = "open" | "funded" | "in_review" | "released" | "refunded";
 
@@ -52,6 +55,13 @@ export function useBoard() {
   const lastId = useRef(0);
 
   useEffect(() => {
+    if (DEMO) {
+      setInfo(demoInfo);
+      return playDemo((b, e) => {
+        setBounties(b);
+        setEvents(e);
+      });
+    }
     let alive = true;
 
     const refresh = async () => {
