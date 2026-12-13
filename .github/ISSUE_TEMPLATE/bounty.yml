@@ -46,20 +46,22 @@ body:
     attributes:
       label: Context
       description: Links, error output, how to reproduce. Optional.
-  - type: dropdown
-    id: role
+  - type: input
+    id: target
     attributes:
-      label: Role
-      description: The kind of work, so the right workers find it.
+      label: Target
+      description: One word for what this touches, such as a contract or package name. Workers filter on it.
+      placeholder: vouchers
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: For bug bounties. Leave empty for ordinary tasks.
       options:
-        - Engineering
-        - Research
-        - Design
-        - Marketing
-        - Legal
-        - Operations
-    validations:
-      required: true
+        - Critical
+        - High
+        - Medium
+        - Low
   - type: dropdown
     id: size
     attributes:

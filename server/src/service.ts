@@ -211,7 +211,7 @@ export class BountyService {
       if (existing && existing.status !== "open") return; // money is already in; the task is fixed
 
       const task = parseTask(info.body);
-      this.deps.store.upsert({ bountyId, repo, issue, title: info.title, issueUrl: info.url, status: "open", size: task.size ?? undefined, role: task.role ?? undefined });
+      this.deps.store.upsert({ bountyId, repo, issue, title: info.title, issueUrl: info.url, status: "open", size: task.size ?? undefined, role: task.role ?? undefined, severity: task.severity ?? undefined });
       if (!existing) this.deps.store.log("opened", `${repo}#${issue} is open for funding`, { bountyId });
 
       if (this.requireForm && task.missing.length > 0) {

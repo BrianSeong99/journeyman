@@ -10,14 +10,15 @@ export interface Task {
   scope: string[];
   outOfScope: string;
   size: "S" | "M" | "L" | null;
-  /** Which kind of worker the task is for. */
-  role: Role | null;
+  /** What the task is about: a component, a contract, a team. One word. */
+  role: string | null;
+  severity: Severity | null;
   /** Required sections that are empty. */
   missing: string[];
 }
 
-export const ROLES = ["research", "design", "engineering", "marketing", "legal", "operations"] as const;
-export type Role = (typeof ROLES)[number];
+export const SEVERITIES = ["critical", "high", "medium", "low"] as const;
+export type Severity = (typeof SEVERITIES)[number];
 
 const EMPTY = /^(_no response_|n\/a|none|todo|tbd)?$/i;
 
@@ -51,13 +52,15 @@ export function parseTask(body: string): Task {
   const doneWhen = text("done when");
   const scope = scopePatterns(text("files in scope"));
   const sizeLetter = text("size").trim().charAt(0).toUpperCase();
-  const roleWord = text("role").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-  const role = (ROLES as readonly string[]).includes(roleWord) ? (roleWord as Role) : null;
+  const word = (name: string) => text(name).trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9-]/g, "") ?? "";
+  const role = word("target") || word("role") || null;
+  const severityWord = word("severity");
+  const severity = (SEVERITIES as readonly string[]).includes(severityWord) ? (severityWord as Severity) : null;
   const missing: string[] = [];
   if (!goal) missing.push("Goal");
   if (!doneWhen) missing.push("Done when");
   if (scope.length === 0) missing.push("Files in scope");
-  return { goal, doneWhen, scope, outOfScope: text("out of scope"), size: sizeLetter === "S" || sizeLetter === "M" || sizeLetter === "L" ? sizeLetter : null, role, missing };
+  return { goal, doneWhen, scope, outOfScope: text("out of scope"), size: sizeLetter === "S" || sizeLetter === "M" || sizeLetter === "L" ? sizeLetter : null, role, severity, missing };
 }
 
 function matches(path: string, pattern: string): boolean {

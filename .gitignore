@@ -11,3 +11,9 @@ contracts/broadcast/
 .DS_Store
 data/
 dist-demo/
+
+# scratch copy of targets/ that the simulated CI builds in
+.ci-targets/
+targets/out/
+targets/cache/
+targets/test/hidden/

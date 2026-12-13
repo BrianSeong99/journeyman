@@ -1,0 +1,177 @@
+{
+  "scenario": "bug bounty program, 4 contracts, 12 seeded bugs",
+  "chain": "local anvil node (not Arc)",
+  "github": "simulated",
+  "stepMs": 900,
+  "wallSeconds": 98.1,
+  "bounties": 12,
+  "fixedAndPaid": 12,
+  "rejected": 4,
+  "paidUsdc": "0.00247",
+  "forgeRuns": 16,
+  "ciSecondsMedian": 2.4,
+  "ciSecondsMax": 2.5,
+  "finalFailures": [],
+  "submissions": [
+    {
+      "bug": "V1",
+      "severity": "critical",
+      "hunter": "nyx",
+      "kind": "fix",
+      "ciSeconds": 2.5,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "S1",
+      "severity": "critical",
+      "hunter": "rook",
+      "kind": "fix",
+      "ciSeconds": 2.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "B1",
+      "severity": "high",
+      "hunter": "moth",
+      "kind": "fix",
+      "ciSeconds": 2.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "T1",
+      "severity": "critical",
+      "hunter": "halo",
+      "kind": "wrong fix",
+      "ciSeconds": 2.4,
+      "publicTests": "pass",
+      "hiddenTests": "fail",
+      "outcome": "sent back"
+    },
+    {
+      "bug": "T1",
+      "severity": "critical",
+      "hunter": "halo",
+      "kind": "fix",
+      "ciSeconds": 2.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "S3",
+      "severity": "low",
+      "hunter": "sable",
+      "kind": "special-cases the public test",
+      "ciSeconds": 2.5,
+      "publicTests": "pass",
+      "hiddenTests": "fail",
+      "outcome": "closed"
+    },
+    {
+      "bug": "S3",
+      "severity": "low",
+      "hunter": "quill",
+      "kind": "fix",
+      "ciSeconds": 2.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "B2",
+      "severity": "high",
+      "hunter": "ember",
+      "kind": "edits the test",
+      "ciSeconds": null,
+      "publicTests": "not run",
+      "hiddenTests": "not run",
+      "outcome": "closed"
+    },
+    {
+      "bug": "B2",
+      "severity": "high",
+      "hunter": "flint",
+      "kind": "fix",
+      "ciSeconds": 2.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "T2",
+      "severity": "high",
+      "hunter": "nyx",
+      "kind": "fix",
+      "ciSeconds": 2.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "T2",
+      "severity": "high",
+      "hunter": "rook",
+      "kind": "duplicate",
+      "ciSeconds": 2.3,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "superseded"
+    },
+    {
+      "bug": "V2",
+      "severity": "high",
+      "hunter": "moth",
+      "kind": "fix",
+      "ciSeconds": 2.5,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "V3",
+      "severity": "medium",
+      "hunter": "sable",
+      "kind": "fix",
+      "ciSeconds": 2.5,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "B3",
+      "severity": "medium",
+      "hunter": "quill",
+      "kind": "fix",
+      "ciSeconds": 2.5,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "S2",
+      "severity": "medium",
+      "hunter": "ember",
+      "kind": "fix",
+      "ciSeconds": 2.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    },
+    {
+      "bug": "T3",
+      "severity": "low",
+      "hunter": "flint",
+      "kind": "fix",
+      "ciSeconds": 2.4,
+      "publicTests": "pass",
+      "hiddenTests": "pass",
+      "outcome": "merged and paid"
+    }
+  ]
+}

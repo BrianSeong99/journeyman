@@ -143,6 +143,11 @@ export class World {
     pr.bodyEditor = editor;
     await this.hook("pull_request", { action: "edited", pull_request: { number: n } });
   }
+  /** New commits on an open pull request. */
+  async pushPull(n: number, files: string[]) {
+    this.t.github.files.set(`${this.repo}#${n}`, files);
+    await this.hook("pull_request", { action: "synchronize", pull_request: { number: n } });
+  }
   async closePull(n: number) {
     this.pull(n).closed = true;
     await this.hook("pull_request", { action: "closed", pull_request: { number: n, merged: false } });
