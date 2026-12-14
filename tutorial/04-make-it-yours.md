@@ -1,5 +1,20 @@
 # 4. Make it yours
 
+## Before you start
+
+If you're starting fresh, have your agent set up first:
+
+```text
+Clone https://github.com/BrianSeong99/journeyman, check Node 22+ and
+Foundry are installed, run `make setup` and `npm test`. Then read AGENTS.md
+and docs/architecture.md, and tell me in five lines how a reward moves from
+the sponsor to the contributor and which file does each step.
+```
+
+Then pick one of the ideas below and paste its prompt.
+
+## Ideas
+
 The payment is the small part: one status code, one signature, one call to Circle. The interesting decision is *when* money should move. Four places to start, each with a prompt.
 
 **Change what counts as done.** A merged pull request is one signal a machine can check. A faster benchmark or a validated dataset row are others.

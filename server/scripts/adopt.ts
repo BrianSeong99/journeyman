@@ -19,6 +19,9 @@ const KIT = [
   ["AGENTS.md", "the same rules, short, for coding agents"],
 ] as const;
 
+/** Files whose copy in this repository is written for working on Journeyman itself; adopters get the template. */
+const SOURCE: Record<string, string> = { "AGENTS.md": "templates/AGENTS.md" };
+
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const target = args.find((a) => !a.startsWith("--"));
@@ -34,7 +37,7 @@ for (const [file, what] of KIT) {
     continue;
   }
   mkdirSync(dirname(dest), { recursive: true });
-  copyFileSync(join(from, file), dest);
+  copyFileSync(join(from, SOURCE[file] ?? file), dest);
   console.log(`added    ${file}  ${what}`);
 }
 console.log(`

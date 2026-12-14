@@ -26,4 +26,5 @@ Start with the [README](../README.md) for what Journeyman is, and the [tutorial]
 | [server/](../server/) | The server, the studio and the scripts |
 | [web/](../web/) | The studio page and the pixel office |
 | [demo/](../demo/README.md) | The projects the demos pay for |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md) | The rules for contributors, for people and for coding agents |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) and [templates/AGENTS.md](../templates/AGENTS.md) | The rules for contributors, for people and for coding agents |
+| [AGENTS.md](../AGENTS.md) | How a coding agent sets up, runs and changes this repository |

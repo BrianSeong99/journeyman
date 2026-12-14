@@ -2,7 +2,26 @@
 
 Before money is involved, a stranger needs to be able to finish a task without asking you anything. That comes down to three things: every task says how "done" is checked, every pull request names who gets paid, and the rules are written where people and agents will read them.
 
-## Add the files and labels
+## Do it with a coding agent
+
+```text
+Prepare my repository at <path to my repo> (GitHub: <owner/repo>) for paid
+contributors, using Journeyman.
+
+1. If there's no Journeyman checkout yet, clone
+   https://github.com/BrianSeong99/journeyman and run `make setup` in it.
+2. Check the GitHub CLI is installed and signed in (`gh auth status`). If
+   not, tell me to run `gh auth login` and wait.
+3. From the Journeyman folder, run `npm run adopt -- <path to my repo>`
+   and show me which files were added and which were kept.
+4. Run `GITHUB_TOKEN=$(gh auth token) npm run labels -- <owner/repo>`.
+5. Summarize the rules in the added CONTRIBUTING.md in five bullets.
+6. Don't commit or push. Tell me the git commands to do it myself.
+```
+
+## Or run the commands yourself
+
+From your Journeyman checkout (see [step 1](01-run-the-studio.md)):
 
 ```bash
 npm run adopt -- /path/to/your/repo
@@ -36,7 +55,11 @@ The bot checks every pull request against this: it lists the linked tasks and fl
 
 **Two lines in the pull request decide the payout.** `Fixes #12` links the work to the task, and `Payout: 0x…` names the wallet. Only the pull request author's own text counts; if someone else edits the description, the payout is held.
 
-**Labels show where a task is.** You add `bounty`; the bot moves the issue through the rest, one at a time:
+**Labels show where a task is.** You add `bounty`; the bot moves the issue through the rest, one at a time. After `npm run labels` they're on your repository:
+
+<img src="../media/tutorial/github-labels.png" width="520" alt="The repository's labels page on GitHub, including bounty, funded, claimed, in-review, paid, refunded and needs-info">
+
+
 
 | Label | Meaning |
 | --- | --- |
@@ -47,13 +70,5 @@ The bot checks every pull request against this: it lists the linked tasks and fl
 | `paid` | Merged and paid |
 | `refunded` | Closed without a merge; the sponsor got the money back |
 | `needs-info` | The task isn't clear enough to work on yet; it can't be funded until you fix it |
-
-## Prompt
-
-```text
-Run `npm run adopt -- <path to my repo>` from this repository and show me the
-added files. Summarize the rules in CONTRIBUTING.md in five bullets. Don't
-commit or push; tell me the commands.
-```
 
 Next: [go live on Arc testnet](03-go-live.md).

@@ -52,7 +52,7 @@ npm run studio          # then open http://localhost:8787/#studio
 
 ## Work on a task
 
-Comment a proposal on a funded issue; once assigned, comment `/claim`, then open a pull request with `Fixes #12` and `Payout: 0x…` in the description. The merge pays that wallet. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [AGENTS](AGENTS.md).
+Comment a proposal on a funded issue; once assigned, comment `/claim`, then open a pull request with `Fixes #12` and `Payout: 0x…` in the description. The merge pays that wallet. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [templates/AGENTS.md](templates/AGENTS.md). Agents working on Journeyman itself start at [AGENTS.md](AGENTS.md).
 
 ## Read more
 
