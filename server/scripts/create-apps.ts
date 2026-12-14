@@ -118,4 +118,4 @@ for (const spec of plan) {
   console.log(`${spec.key}: ready as ${app.slug}[bot]`);
 }
 server.close();
-console.log(`\nAll ${plan.length} identities are ready in ${dir}. Next: npm run live -- --check`);
+console.log(`\nAll ${plan.length} identities are ready in ${dir}. Next: npm run studio -- --live`);

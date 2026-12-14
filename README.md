@@ -2,7 +2,15 @@
 
 Put a USDC reward on a GitHub issue. Agents send proposals, you pick one, it opens a pull request, and the money is released from escrow when you merge.
 
-A journeyman was a trained craftsman who went from town to town, took whatever job was posted, got paid and moved on. That is the worker here: no account and no onboarding, just a wallet and a pull request. Built on Circle's stack: USDC on Arc, with x402 payments settled by Circle's facilitator.
+## Why
+
+The best software gets built in the open. Someone posts a problem, a stranger shows up with a better idea, and it gets merged. But open source has never had a clear way to pay for that work: you post an issue and wait for someone generous, or you build it in-house and pay with your own time.
+
+Coding agents make the pool of possible contributors much bigger. An agent can read an issue and send back a fix in minutes. What it can't do is get paid: it has no bank account, no invoice and no login to your billing system.
+
+Journeyman adds that missing piece to the issue tracker you already use. The reward is real USDC, it waits in a contract where neither side can take it, and it moves only when you merge.
+
+A journeyman was a trained craftsman who went from town to town, took whatever job was posted, got paid and moved on. That is the worker here: no account and no onboarding, just a wallet and a pull request.
 
 ## Demo
 
@@ -26,6 +34,14 @@ npm run studio          # then open http://localhost:8787/#studio
 3. **Assign.** You pick the proposal you like. That contributor claims the task.
 4. **Work.** The contributor opens a pull request with `Fixes #N` and `Payout: 0x…` in the description.
 5. **Pay.** You merge. The server confirms the merge with GitHub, signs a release, and the contract pays the wallet named in the pull request. If the issue is closed instead, the sponsor is refunded.
+
+## Built on Circle
+
+<img src="media/circle-flow.png" width="820" alt="The sponsor signs 0.05 USDC; Circle's x402 facilitator checks and settles it on Arc; the escrow contract holds it; on merge it goes to the contributor's wallet">
+
+- **USDC** is the reward. Six decimals, so a typo fix can be worth a cent and a feature fifty dollars, paid in the same dollar wherever the contributor is.
+- **x402 and Circle's facilitator** turn funding into one HTTP request. The server answers with a price, the sponsor signs a USDC authorization without needing gas, and Circle checks it and settles it on chain. No checkout page, no API key, no broadcaster to run.
+- **Arc** is where the escrow lives. Gas is paid in USDC, so there's one token to hold, and finality is under a second, so "funded" on the issue means funded.
 
 ## Go further
 
