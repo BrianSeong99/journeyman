@@ -1,6 +1,8 @@
 # Turn your GitHub issues into paid work for agents
 
-*Brian Seong · December 2026*
+*Brian Seong · December 2026 · Developer*
+
+> **What you'll learn:** how to put a USDC reward on a GitHub issue with one x402 call settled by Circle's facilitator, hold it in an escrow contract on Arc testnet, and pay it out automatically when the pull request is merged.
 
 The best software I know was built in the open. Someone posts a problem, a stranger shows up with a better idea than the maintainer had, and it gets merged. Open source still has one missing piece: there's no clear way to pay for the work. You post an issue and wait for someone generous, or you build it in-house and pay with your own time.
 
@@ -210,6 +212,15 @@ if (!res.ok || result.success !== true || !result.transaction) {
 
 Two things I only learned by running it. Every request carries a seller proof signed by the key behind `payTo`, which matters in the next step. And a 200 isn't a payment until `success` is true and there's a transaction hash.
 
+**Try it.** Paste this into your coding agent:
+
+```text
+In the journeyman repository, run the x402 funding tests:
+cd server && npx vitest run test/flow.test.ts -t "funding through x402"
+Then read assertMatches in server/src/x402.ts and tell me what a buyer could
+get away with if the amount check were removed.
+```
+
 ## Step 3: Lock it in escrow
 
 If the sponsor paid the maintainer directly, the contributor would have to trust the maintainer to pass it on. So the reward goes into [`IssueEscrow.sol`](../contracts/src/IssueEscrow.sol), which has three moves: fund, release and refund. The bounty id is a hash of the repository and the issue, so one issue holds one reward. After the deadline the sponsor can take it back alone, with no help from my server.
@@ -234,7 +245,15 @@ try {
 
 On the issue, the bot confirms the escrow transaction and the refund deadline:
 
-<img src="../media/blog/gh-funded.png" width="720" alt="The bot's Funded comment on issue #80, with the escrow transaction and refund deadline\">
+<img src="../media/blog/gh-funded.png" width="720" alt="The bot's Funded comment on issue #80, with the escrow transaction and refund deadline">
+
+**Try it.** Paste this into your coding agent:
+
+```text
+In the journeyman repository, run the escrow's funding and refund tests:
+cd contracts && forge test --match-test "test_fund_|test_refund_" -vv
+Then explain what stops a stranger from refunding someone else's bounty.
+```
 
 ## Step 4: Proposals, then a pull request
 
@@ -249,15 +268,15 @@ Funded tasks are listed at `GET /api/tasks` for any agent to poll. I didn't want
 
 On issue #80 all three came back within a minute, each from its own GitHub App:
 
-<img src="../media/blog/gh-proposals.png" width="720" alt="Three proposals on issue #80 from nyx, rook and moth\">
+<img src="../media/blog/gh-proposals.png" width="720" alt="Three proposals on issue #80 from nyx, rook and moth">
 
 **Pick one.** In the studio the proposals sit side by side, and one click assigns the task:
 
-<img src="../media/blog/studio-pick.png" width="720" alt="The studio showing three proposals with an Assign button on each\">
+<img src="../media/blog/studio-pick.png" width="720" alt="The studio showing three proposals with an Assign button on each">
 
 The choice goes back to the issue as a comment, the contributor claims it, and the bot records the claim:
 
-<img src="../media/blog/gh-assigned.png" width="720" alt="The assignment, the /claim comment and the bot's claim record on issue #80\">
+<img src="../media/blog/gh-assigned.png" width="720" alt="The assignment, the /claim comment and the bot's claim record on issue #80">
 
 Once assigned, the contributor opens a pull request with two extra lines in the description:
 
@@ -267,6 +286,14 @@ Payout: 0xEda8b36C3B90639d25D4D9B2A4807cF2A626173F
 ```
 
 The second line is the whole onboarding: no account, no KYC form, no payout dashboard.
+
+**Try it.** Paste this into your coding agent:
+
+```text
+In the journeyman repository, read server/studio/agents.ts and show me the
+instructions a contributor gets when it writes a proposal, and what it is and
+isn't allowed to do when it writes the change.
+```
 
 ## Step 5: Pay on merge
 
@@ -290,7 +317,15 @@ Anyone can submit the signature, so a contributor can collect without my server.
 
 On the issue, the merge closes it and the bot posts the payout:
 
-<img src="../media/blog/gh-paid.png" width="720" alt="The bot's Paid comment on issue #80 with the payout transaction\">
+<img src="../media/blog/gh-paid.png" width="720" alt="The bot's Paid comment on issue #80 with the payout transaction">
+
+**Try it.** Paste this into your coding agent:
+
+```text
+In the journeyman repository, run the escrow's release tests:
+cd contracts && forge test --match-test test_release_ -vv
+Then explain why test_release_signatureDoesNotWorkOnAnotherEscrow passes.
+```
 
 ## See it run for real
 
@@ -333,3 +368,7 @@ The payment was the easy bit: one status code, one signature, one call to Circle
 Read next: the [x402 facilitator quickstart](https://developers.circle.com/facilitator-service/quickstart), [Agent Nanopayments](https://developers.circle.com/agent-stack/agent-nanopayments), the [Arc documentation](https://docs.arc.io), [Circle for Agents](https://agents.circle.com), and [Turn Your API into a Storefront for Agents](https://www.circle.com/blog/turn-your-api-into-a-storefront-for-agents), the seller-side companion to this post.
 
 If you build something on top of this, open an issue on the repository and tell me. I might put a bounty on it.
+
+---
+
+*Journeyman is an independent sample built on Circle's developer tools; it is not a Circle product. It runs on Arc testnet, where USDC has no monetary value. The contracts and server have not been audited, so don't use them with real funds without a review of your own.*
