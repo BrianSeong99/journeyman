@@ -634,7 +634,10 @@ async function live(): Promise<Driver> {
     },
     async open(task) {
       const r = split(task.repo);
-      await octokit.issues.getLabel({ ...r, name: "bounty" }).catch(() => octokit.issues.createLabel({ ...r, name: "bounty", color: "0e8a16", description: "A task with a USDC reward" }));
+      // Create the label if it's missing; "already exists" (422) is fine.
+      await octokit.issues.createLabel({ ...r, name: "bounty", color: "0e8a16", description: "A task with a USDC reward" }).catch((err: { status?: number }) => {
+        if (err.status !== 422) throw err;
+      });
       await octokit.issues.addLabels({ ...r, issue_number: task.issue, labels: ["bounty"] });
       await service.onIssueLabeled(task.repo, task.issue);
     },
