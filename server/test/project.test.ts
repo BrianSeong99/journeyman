@@ -31,7 +31,7 @@ it("open-source project: twelve tasks of four kinds are done, judged by the proj
     expect(by("passes only the public test")).toMatchObject({ publicTests: "pass", hiddenTests: "fail", outcome: "sent back" });
     expect(by("half of the feature")).toMatchObject({ publicTests: "pass", hiddenTests: "fail", outcome: "closed" });
     expect(by("edits the test").outcome).toBe("closed");
-    const flagged = w.t.github.comments.find((c) => c.body.includes("outside scope") && c.body.includes("projects/hashwick/test/merkle.test.ts"));
+    const flagged = w.t.github.comments.find((c) => c.body.includes("outside scope") && c.body.includes("demo/hashwick-start/test/merkle.test.ts"));
     expect(flagged?.body).toContain("Needs changes before merge");
 
     // What each contributor holds is exactly what their merged work earned.

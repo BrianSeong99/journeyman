@@ -14,8 +14,8 @@ dist-demo/
 
 # scratch copy of the demo project that the simulated CI tests in
 .ci-hashwick/
-projects/hashwick/test/hidden/
-projects/hashwick/.vitest/
+demo/hashwick-start/test/hidden/
+demo/hashwick-start/.vitest/
 demo/hashwick/test/hidden/
 demo/hashwick/.vitest/
 demo/hashwick/.result.json

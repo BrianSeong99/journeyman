@@ -1,0 +1,34 @@
+name: Fibonacci demo
+
+# Checks every language in demo/fibonacci. The checker and the cases come from the base
+# branch, so a pull request can't change the test it is judged by.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: ["demo/fibonacci/**"]
+  push:
+    branches: [main]
+    paths: ["demo/fibonacci/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: fibonacci check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: base
+      - uses: actions/checkout@v4
+        with:
+          path: head
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # ubuntu-latest already has Python, Rust, Go, Java and Ruby.
+      - name: Check every language
+        run: node base/demo/fibonacci/check.mjs --impl head/demo/fibonacci

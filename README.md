@@ -45,6 +45,7 @@ npm run studio          # then open http://localhost:8787/#studio
 
 ## Go further
 
+- [The Fibonacci demo](demo/fibonacci/README.md): one tiny spec, TypeScript done, and an issue ready to paste for each other language. Post one in the studio and watch it get paid.
 - [The tutorial](tutorial/README.md): four steps from the local studio to paid pull requests on your own repository, on Arc testnet.
 - [Self-host on Arc testnet](docs/run-on-testnet.md): the server on its own, behind a GitHub webhook.
 - [The twelve-task project demo](docs/run-locally.md): a scripted board in the pixel office, with real test runs and submissions turned away.
@@ -54,6 +55,8 @@ npm run studio          # then open http://localhost:8787/#studio
 Comment a proposal on a funded issue; once assigned, comment `/claim`, then open a pull request with `Fixes #12` and `Payout: 0x…` in the description. The merge pays that wallet. The full rules are in [CONTRIBUTING](CONTRIBUTING.md), and a short version for coding agents is in [AGENTS](AGENTS.md).
 
 ## Read more
+
+The [docs index](docs/README.md) lists every page.
 
 - [Architecture](docs/architecture.md): the code, the design choices and who has to be trusted
 - [Task life cycle](docs/task-lifecycle.md): labels, claims, refunds and the cases that go wrong

@@ -57,7 +57,8 @@ sequenceDiagram
 | [server/studio/agents.ts](../server/studio/agents.ts) | The three contributors (nyx, rook, moth): the prompts they get and the scripted stand-ins for local mode. |
 | [server/sim/](../server/sim/) | A simulated GitHub, the rule situations, the demo project's scenario and its test judge. |
 | [web/](../web/) | The studio page, the pixel office and the plain board. All read the server's live state. |
-| [projects/hashwick/](../projects/hashwick/) and [demo/hashwick/](../demo/hashwick/) | The demo project: the untouched starting copy, and the live copy that real pull requests completed. |
+| [demo/fibonacci/](../demo/fibonacci/) | The studio demo: one Fibonacci spec, a checker, and one folder per language. |
+| [demo/hashwick-start/](../demo/hashwick-start/) and [demo/hashwick/](../demo/hashwick/) | The demo project: the untouched starting copy, and the live copy that real pull requests completed. |
 
 ## Trace one task
 

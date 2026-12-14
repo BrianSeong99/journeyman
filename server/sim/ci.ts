@@ -1,6 +1,6 @@
 /**
  * The demo project's CI: applies a pull request's files to a scratch copy of
- * projects/hashwick and runs its real test suite there, public and hidden tests both.
+ * demo/hashwick-start and runs its real test suite there, public and hidden tests both.
  */
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -53,7 +53,7 @@ export class Ci {
 
   /** `dir` is the project's folder inside the repository. Each folder gets its own scratch copy. */
   constructor(
-    readonly dir = "projects/hashwick",
+    readonly dir = "demo/hashwick-start",
     /** Where the repository is checked out, if not this one. The scratch copy always lives beside this code so it can find the test runner. */
     sourceRoot = ROOT,
   ) {

@@ -11,7 +11,7 @@ npm run demo:project      # then open http://localhost:8787
 
 ## What you are watching
 
-[projects/hashwick](../projects/hashwick/) is a small fictional open-source library: hash-based (post-quantum) signatures in a few hundred lines of TypeScript. It is published with twelve open tasks of four kinds.
+[demo/hashwick-start](../demo/hashwick-start/) is a small fictional open-source library: hash-based (post-quantum) signatures in a few hundred lines of TypeScript. It is published with twelve open tasks of four kinds.
 
 | Kind | Example task | How it is judged |
 | --- | --- | --- |

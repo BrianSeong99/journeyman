@@ -154,7 +154,7 @@ if (RESET) {
   // the untouched starting copy over it. The judge and the note in its README are kept.
   // Whatever an unfinished run left behind is closed first, and its locked rewards refunded.
   await closeUnfinished();
-  const from = join(clone, "projects", "hashwick");
+  const from = join(clone, "demo", "hashwick-start");
   const to = join(clone, PROJECT_DIR);
   const note = /\*\*This project is a demo target\.\*\*[^\n]*/;
   let liveNote = note.exec(readFileSync(join(to, "README.md"), "utf8"))?.[0];
