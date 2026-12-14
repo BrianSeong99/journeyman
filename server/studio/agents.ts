@@ -1,7 +1,7 @@
 /**
  * The contributors in the studio. Each has a way of working, which shapes the
- * proposal it writes. In live mode a model writes the proposal and the change
- * (through the Claude Code CLI); in local mode both are scripted stand-ins.
+ * proposal it writes. A model writes the proposal and the change through the
+ * Claude Code CLI.
  */
 import { execFileSync, spawn } from "node:child_process";
 
@@ -88,9 +88,4 @@ export const tidySummary = (text: string) => {
 };
 
 /** Local mode: a proposal in the contributor's style, without a model. Clearly not a reading of the code. */
-export const scriptedProposal = (p: Persona, title: string) =>
-  ({
-    nyx: `**Approach:** The smallest change that makes "${title}" true, in one function, with nothing else touched.\n**Files:** the one source file that owns this behaviour.\n**Check:** the existing test command.\n**Risk:** a caller that depended on the old behaviour.`,
-    rook: `**Approach:** Start with a failing test that states "${title}", then change the code until it passes.\n**Files:** one new test, one source file.\n**Check:** the new test, then the whole suite.\n**Risk:** the test encoding my reading of the issue instead of yours.`,
-    moth: `**Approach:** Fix "${title}", cover the neighbouring edge cases, and update the docs that mention it.\n**Files:** source, tests and the README section.\n**Check:** the suite plus the docs check.\n**Risk:** a larger diff to review.`,
-  })[p.name] ?? `**Approach:** Resolve "${title}".`;
+

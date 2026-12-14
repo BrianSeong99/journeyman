@@ -245,7 +245,7 @@ export function Studio({ bounties, events, info, error }: { bounties: Bounty[]; 
 
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-3 border-b border-line px-6 py-2.5 lg:px-12">
-          {state && <span className={`min-w-0 truncate rounded px-2 py-0.5 text-xs ${state.live ? "bg-tag-green" : "bg-tag-yellow"}`}>{state.live ? "Live: posting to GitHub, paying on Arc testnet" : "Local demo: GitHub is a stand-in, nothing is posted"}</span>}
+          {state && <span className="min-w-0 truncate rounded bg-tag-green px-2 py-0.5 text-xs">Live: posting to GitHub, paying on Arc testnet</span>}
           <a href="/api/tasks" target="_blank" rel="noreferrer" className="ml-auto shrink-0 text-xs text-muted underline" title="The feed agents poll to find funded tasks">
             Open feed
           </a>

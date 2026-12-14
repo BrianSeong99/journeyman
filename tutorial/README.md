@@ -4,10 +4,12 @@ Four short steps. By the end, an issue on your own repository carries a USDC rew
 
 | Step | What you do | Needs | Time |
 | --- | --- | --- | --- |
-| [1. Run the studio](01-run-the-studio.md) | The whole loop on your laptop, then a look at one payment | Node 22 and [Foundry](https://getfoundry.sh) | 10 min |
+| [1. Set up](01-set-up.md) | Install, make testnet keys, fund them from Circle's faucet, deploy your own escrow | Node 22, [Foundry](https://getfoundry.sh), the GitHub CLI and the Claude Code CLI | 20 min |
 | [2. Prepare your repository](02-prepare-your-repository.md) | Add the task form, templates, labels and rules | Your GitHub repository | 10 min |
-| [3. Go live on Arc testnet](03-go-live.md) | Real issues, real pull requests, testnet USDC | The GitHub CLI and the Claude Code CLI | 30 min |
+| [3. Run the studio](03-run-the-studio.md) | Post and fund an issue, assign a proposal, merge and pay | Steps 1 and 2 | 15 min |
 | [4. Make it yours](04-make-it-yours.md) | Change what counts as done, and what to harden first | | |
+
+Everything is real from the start: real issues and pull requests, a model reading your code, and USDC on Arc testnet, which costs nothing.
 
 Each step has a prompt you can paste into a coding agent and the commands it stands for. If the agent wanders, run the commands.
 

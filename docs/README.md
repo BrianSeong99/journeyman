@@ -14,7 +14,7 @@ Start with the [README](../README.md) for what Journeyman is, and the [tutorial]
 
 | Page | What you get |
 | --- | --- |
-| [Run it on your laptop](run-locally.md) | Local demos with no keys: the studio, the twelve-task project in the pixel office, and the sandbox you drive one command at a time |
+| [The tutorial](../tutorial/README.md) | Set up, prepare your repository and run the studio on Arc testnet |
 | [Run it on Arc testnet](run-on-testnet.md) | Your own escrow and the server on its own behind a GitHub webhook, without the studio |
 | [The live runs](live-run.md) | What has already run for real on this repository, with every issue, pull request and transaction linked |
 

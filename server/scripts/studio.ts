@@ -3,14 +3,13 @@
  * send back, assign one, and pay when you merge their pull request.
  * Chat on the left, the task board on the right.
  *
- *   npm run studio             local: a local chain and a stand-in GitHub. Nothing is posted.
- *   npm run studio -- --live   live: real comments and pull requests on your repository,
- *                              real USDC on Arc testnet, proposals and code written by a
- *                              model through the Claude Code CLI.
+ *   npm run studio
  *
- * Then open http://localhost:8787/#studio
+ * Everything is real: comments and pull requests on your repository, USDC on Arc testnet
+ * settled by Circle's x402 facilitator, and proposals and code written by a model through
+ * the Claude Code CLI. Then open http://localhost:8787/#studio
  *
- * Live mode needs: the GitHub CLI signed in (`gh auth token`), testnet keys in
+ * It needs: the GitHub CLI signed in (`gh auth token`), testnet keys in
  * server/.testnet-keys.json (or KEYS_FILE), and `claude` on your PATH. If the
  * GitHub Apps from `npm run apps` are installed on the repository, the bot and the
  * contributors post as themselves; otherwise they post through your account.
@@ -38,10 +37,8 @@ import { CircleFacilitatorSettler } from "../src/settle/circle.js";
 import { serveBoard } from "../src/static.js";
 import { Store } from "../src/store.js";
 import { HEADER_REQUIRED } from "../src/x402.js";
-import { claude, hasClaude, PERSONAS, proposalPrompt, scriptedProposal, tidySummary, workPrompt, type Persona } from "../studio/agents.js";
-import { KEYS, setup, startAnvil } from "../test/helpers.js";
+import { claude, hasClaude, PERSONAS, proposalPrompt, tidySummary, workPrompt, type Persona } from "../studio/agents.js";
 
-const LIVE = process.argv.includes("--live");
 const PORT = Number(process.env.PORT ?? 8787);
 const BASE = `http://localhost:${PORT}`;
 /** The studio acts with your GitHub account and your testnet keys, so it only listens on this machine. */
@@ -135,7 +132,7 @@ const keyPayer = (account: PrivateKeyAccount, label: string): Payer => ({
     return { ok: res.ok, data: (await res.json()) as { fundTx?: string; error?: string } };
   },
 });
-const driver = LIVE ? await live() : await local();
+const driver = await live();
 
 // ---- state: the conversation and the tasks live here, not in the browser --------
 interface Message {
@@ -158,7 +155,7 @@ const GREETING = "Paste a link to your GitHub repository and tell me what needs 
 const tasks = new Map<string, Task>();
 let chat: Chat = { messages: [], stage: "link" };
 /** Live runs are kept on disk so a restart, like a refresh, loses nothing. A local run's chain does not outlive the process, so neither does its state. */
-const stateFile = LIVE ? (process.env.STUDIO_STATE ?? join(new URL("..", import.meta.url).pathname, "data", "studio-state.json")) : null;
+const stateFile = process.env.STUDIO_STATE ?? join(new URL("..", import.meta.url).pathname, "data", "studio-state.json");
 const save = () => {
   if (!stateFile) return;
   mkdirSync(dirname(stateFile), { recursive: true });
@@ -244,9 +241,9 @@ const readWallet = async () => {
 driver.app.get("/studio/state", async (c) => {
   const w = await readWallet();
   return c.json({
-    live: LIVE,
+    live: true,
     contributors: PERSONAS.map(({ name, style }) => ({ name, style })),
-    wallet: { address: w.address, label: driver.payer.label, usdc: w.usdc, escrow: w.escrow, faucet: LIVE ? "https://faucet.circle.com" : null, explorer: driver.explorer ? `${driver.explorer}/address/${w.address}` : null },
+    wallet: { address: w.address, label: driver.payer.label, usdc: w.usdc, escrow: w.escrow, faucet: "https://faucet.circle.com", explorer: driver.explorer ? `${driver.explorer}/address/${w.address}` : null },
     chat: { messages: chat.messages, stage: chat.stage },
     tasks: [...tasks.values()],
   });
@@ -409,7 +406,7 @@ function startWork(task: Task, persona: Persona) {
     .then((pull) => {
       task.pull = pull;
       task.state = "review";
-      mark(task, "pull", `${persona.name} opened pull request #${pull.number}`, LIVE ? pull.url : undefined);
+      mark(task, "pull", `${persona.name} opened pull request #${pull.number}`, pull.url);
       tell("bot", `${persona.name} opened pull request #${pull.number} for #${task.issue}. Review it on the right, then merge. The merge releases the reward.`);
       say(`${key(task.repo, task.issue)}: pull request #${pull.number} by ${persona.name}`);
       caption(`${persona.name} opens pull request #${pull.number} for #${task.issue}`);
@@ -489,77 +486,11 @@ const stop = () => {
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
-// ---- local: a local chain and a stand-in GitHub ------------------------------
-async function local(): Promise<Driver> {
-  const anvil = await startAnvil(8545);
-  const t = await setup(8545, { requireTaskForm: false, maxActiveClaims: 10 });
-  const sponsor = privateKeyToAccount(KEYS.requester);
-  let pulls = 100;
-  let issues = 0;
-  const hook = (event: string, repo: string, body: Record<string, unknown>) => t.webhook(event, { repository: { full_name: repo }, ...body });
-  return {
-    app: t.app,
-    store: t.store,
-    payer: keyPayer(sponsor, "A test key on the local chain"),
-    banner: ["Mode       local. GitHub is a stand-in: nothing is posted to github.com", "Proposals  scripted. Run with --live to have a model write them", `Sponsor    ${sponsor.address} holds ${fromBaseUnits(await t.balanceOf(sponsor.address))} test USDC on a local chain`],
-    /** Reads the real issue when it is public, so the task has its real title. Writes nothing. */
-    async readIssue(repo, issue) {
-      const url = `https://github.com/${repo}/issues/${issue}`;
-      try {
-        const res = await fetch(`https://api.github.com/repos/${repo}/issues/${issue}`, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(6000) });
-        if (res.ok) {
-          const data = (await res.json()) as { title: string; body: string | null };
-          return { title: data.title, body: data.body ?? "", url };
-        }
-      } catch {
-        /* offline or private: fall through */
-      }
-      return { title: `Issue #${issue} in ${repo}`, body: "", url };
-    },
-    funded: async () => null,
-    balances: async () => ({ sponsor: await t.balanceOf(sponsor.address), escrow: await t.balanceOf(t.escrowAddress) }),
-    async createIssue(repo) {
-      const issue = ++issues;
-      return { issue, url: `https://github.com/${repo}/issues/${issue}` };
-    },
-    async open(task) {
-      t.github.addIssue(task.repo, { number: task.issue, title: task.title, body: task.body, labels: ["bounty"] });
-      await hook("issues", task.repo, { action: "labeled", issue: { number: task.issue }, label: { name: "bounty" } });
-    },
-    async propose(task, p) {
-      await sleep(PACE);
-      return { by: p.name, style: p.style, text: scriptedProposal(p, task.title) };
-    },
-    async assign(task, p) {
-      await hook("issue_comment", task.repo, { action: "created", issue: { number: task.issue }, comment: { body: "/claim", user: { login: p.name, type: "User" } } });
-    },
-    async work(task, p) {
-      await sleep(PACE * 3);
-      const number = ++pulls;
-      t.github.addPull(task.repo, { number, author: p.name, title: `Fix #${task.issue}: ${task.title}`, body: `Fixes #${task.issue}\n\nPayout: ${walletOf(p.name)}` });
-      await hook("pull_request", task.repo, { action: "opened", pull_request: { number } });
-      const patch = `@@ -1,3 +1,5 @@\n # ${task.repo.split("/")[1]}\n \n+<!-- ${task.title} -->\n+This line stands in for ${p.name}'s change. In live mode a model edits the repository.\n Existing text stays as it was.`;
-      return { number, url: `https://github.com/${task.repo}/pull/${number}`, summary: "A scripted pull request. In live mode a model writes the change.", files: [{ path: "README.md", additions: 2, deletions: 0, patch }] };
-    },
-    async merge(task, step) {
-      const pr = t.github.pulls.get(`${task.repo}#${task.pull!.number}`)!;
-      await sleep(PACE / 2);
-      pr.merged = true;
-      pr.closed = true;
-      step("Releasing the reward from escrow");
-      await hook("pull_request", task.repo, { action: "closed", pull_request: { number: task.pull!.number, merged: true } });
-      t.github.issues.get(`${task.repo}#${task.issue}`)!.state = "closed";
-      await hook("issues", task.repo, { action: "closed", issue: { number: task.issue, state_reason: "completed" } });
-    },
-    stop: () => void anvil.kill(),
-  };
-}
-
 // ---- live: your repository, Arc testnet, and a model doing the work ----------
 async function live(): Promise<Driver> {
   const here = new URL("..", import.meta.url).pathname;
   const keysFile = process.env.KEYS_FILE ?? join(here, ".testnet-keys.json");
-  if (!existsSync(keysFile)) (console.error(`No testnet keys at ${keysFile}. Set KEYS_FILE.`), process.exit(1));
+  if (!existsSync(keysFile)) (console.error(`No testnet keys at ${keysFile}.\nRun \`npm run keys\` first (tutorial step 1), or set KEYS_FILE to your keys file.`), process.exit(1));
   if (!hasClaude()) (console.error("Live mode needs the Claude Code CLI (`claude`) on your PATH to write proposals and code."), process.exit(1));
   // Fail now, not after an issue is funded, if the CLI cannot reach a model.
   await claude("Reply with the single word: ok", { cwd: tmpdir(), tools: "", maxTurns: 1, timeoutMs: 60_000 }).catch((err) => {

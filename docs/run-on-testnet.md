@@ -1,6 +1,6 @@
 # Run it on Arc testnet
 
-Your own escrow and server, a real repository, and payments settled by Circle's facilitator. Do the [laptop run](run-locally.md) first; this guide assumes you have seen the flow.
+Your own escrow and server, a real repository, and payments settled by Circle's facilitator. Do [step 1 of the tutorial](../tutorial/01-set-up.md) first; this guide assumes you have seen the flow.
 
 1. Make two fresh keys: one for the server wallet (`payTo`), one for the attester. Fund the server wallet with testnet USDC from [faucet.circle.com](https://faucet.circle.com) for gas.
 2. Deploy the escrow:

@@ -62,7 +62,6 @@ export function App() {
             <a href="#office" className="px-2 pb-2 text-muted hover:text-ink">
               Office
             </a>
-            {import.meta.env.VITE_DEMO === "1" && <span className="mb-2 ml-auto rounded bg-tag-yellow px-1.5 py-0.5 text-xs">Replay of a recorded local run</span>}
           </div>
         </header>
 

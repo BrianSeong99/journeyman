@@ -1,4 +1,4 @@
-.PHONY: setup test test-fork check-live demo deploy-arc
+.PHONY: setup test test-fork check-live deploy-arc
 
 # One-time: contract libraries and JS dependencies.
 setup:
@@ -15,10 +15,6 @@ test-fork:
 # Read-only checks against real USDC on Arc and Circle's live facilitator. Sends no funds.
 check-live:
 	npm run check:live
-
-# Whole flow on a local chain with a fake GitHub. Board at http://localhost:8787
-demo:
-	npm run demo:local
 
 # Needs ARC_RPC_URL, ATTESTER_ADDRESS, USDC_ADDRESS and a funded DEPLOYER_PRIVATE_KEY.
 deploy-arc:

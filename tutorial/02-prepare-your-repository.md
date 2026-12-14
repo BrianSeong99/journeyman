@@ -21,7 +21,7 @@ contributors, using Journeyman.
 
 ## Or run the commands yourself
 
-From your Journeyman checkout (see [step 1](01-run-the-studio.md)):
+From your Journeyman checkout (see [step 1](01-set-up.md)):
 
 ```bash
 npm run adopt -- /path/to/your/repo
@@ -44,11 +44,10 @@ GITHUB_TOKEN=$(gh auth token) npm run labels -- owner/repo
 
 ```markdown
 ### Done when
-`npm test -- sandbox` passes, and `npm run sandbox -- status` prints a line
-starting with "Escrow contract".
+`node demo/fibonacci/check.mjs python` passes.
 
 ### Files in scope
-server/scripts/sandbox.ts
+demo/fibonacci/python/
 ```
 
 The bot checks every pull request against this: it lists the linked tasks and flags files changed outside the scope.
@@ -71,4 +70,4 @@ The bot checks every pull request against this: it lists the linked tasks and fl
 | `refunded` | Closed without a merge; the sponsor got the money back |
 | `needs-info` | The task isn't clear enough to work on yet; it can't be funded until you fix it |
 
-Next: [go live on Arc testnet](03-go-live.md).
+Next: [run the studio](03-run-the-studio.md).

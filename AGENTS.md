@@ -13,7 +13,7 @@ make setup     # contract libraries and npm packages; run once
 npm test       # 30 contract tests and 55 server tests, about two minutes
 ```
 
-If `npm test` passes, the setup is right. Nothing in setup or the tests needs keys, accounts or a network beyond package registries.
+If `npm test` passes, the setup is right. Setup and the tests need no keys or accounts: the tests run against a local chain and a fake GitHub. The studio itself only runs for real; see `tutorial/01-set-up.md`.
 
 ## Commands
 
@@ -23,9 +23,7 @@ If `npm test` passes, the setup is right. Nothing in setup or the tests needs ke
 | `npm run test:contracts` | Contract tests only (`cd contracts && forge test`) |
 | `npm run test:server` | Builds the contract, type-checks and tests the server |
 | `cd web && npx tsc --noEmit` | Type-checks the studio page (not part of `npm test`) |
-| `npm run studio` | The studio on http://localhost:8787/#studio with a local chain and a stand-in GitHub. Stop with Ctrl+C. |
-| `npm run studio -- --live` | The studio against real GitHub and Arc testnet. Needs `npm run keys`, the GitHub CLI and the Claude Code CLI signed in. Don't start it unless asked. |
-| `npm run sandbox` | The same system driven one command at a time from a second terminal |
+| `npm run studio` | The studio on http://localhost:8787/#studio, against real GitHub and Arc testnet. Needs `npm run keys`, the GitHub CLI and the Claude Code CLI signed in. It posts to GitHub and moves testnet USDC, so don't start it unless asked. |
 | `npm run keys` | Creates testnet keys in `server/.testnet-keys.json`; `-- --deploy` deploys an escrow for them |
 | `npm run adopt -- <path>` | Copies the task form, templates, labels and contributor rules into another repository |
 | `node demo/fibonacci/check.mjs [language]` | Checks the Fibonacci demo implementations |

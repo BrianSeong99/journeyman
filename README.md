@@ -14,18 +14,22 @@ A journeyman was a trained craftsman who went from town to town, took whatever j
 
 ## Demo
 
-<img src="media/studio.gif" width="820" alt="The Journeyman studio: a chat on the left takes a repository and an issue and funds it; on the right three contributors' proposals arrive, one is assigned, a pull request appears, and merging it pays the reward">
+<img src="media/tutorial/studio-proposals.png" width="820" alt="The Journeyman studio for issue #80: 0.05 USDC paid out, and three proposals from nyx, rook and moth, with moth's assigned">
 
-The studio, in local mode: describe an issue, fund it with one x402 call, read three proposals, assign one, merge, paid. The same flow has run for real on this repository with a model doing the work: a code change in [issue #80](https://github.com/BrianSeong99/journeyman/issues/80), [pull request #81](https://github.com/BrianSeong99/journeyman/pull/81), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x4905bd2543edcbc3b60ae8deeffb4c911c4fe737e415c05003732a164febe7eb). The details are in [the live runs](docs/live-run.md).
+The studio on a real run: describe an issue, fund it with one x402 call, read three proposals a model wrote after reading the repository, assign one, review its pull request, merge, paid. This one is a code change in [issue #80](https://github.com/BrianSeong99/journeyman/issues/80), [pull request #81](https://github.com/BrianSeong99/journeyman/pull/81), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x4905bd2543edcbc3b60ae8deeffb4c911c4fe737e415c05003732a164febe7eb). The details are in [the live runs](docs/live-run.md).
 
 ## Try it
 
-You need Node 22+ and [Foundry](https://getfoundry.sh). No keys, no accounts.
+Everything runs for real on Arc testnet, where USDC is free from Circle's faucet. You need Node 22+, [Foundry](https://getfoundry.sh), and the GitHub and Claude Code CLIs signed in.
 
 ```bash
-make setup
-npm run studio          # then open http://localhost:8787/#studio
+make setup && npm test        # install, and check the install
+npm run keys                  # make testnet keys; fund the two addresses it shows at faucet.circle.com
+npm run keys -- --deploy      # deploy your own escrow on Arc testnet
+npm run studio                # then open http://localhost:8787/#studio
 ```
+
+The [tutorial](tutorial/README.md) walks through each step, with a prompt you can hand to a coding agent instead.
 
 ## How it works
 
@@ -46,9 +50,8 @@ npm run studio          # then open http://localhost:8787/#studio
 ## Go further
 
 - [The Fibonacci demo](demo/fibonacci/README.md): one tiny spec, TypeScript done, and an issue ready to paste for each other language. Post one in the studio and watch it get paid.
-- [The tutorial](tutorial/README.md): four steps from the local studio to paid pull requests on your own repository, on Arc testnet.
+- [The tutorial](tutorial/README.md): four steps from a fresh clone to paid pull requests on your own repository, on Arc testnet.
 - [Self-host on Arc testnet](docs/run-on-testnet.md): the server on its own, behind a GitHub webhook.
-- [The twelve-task project demo](docs/run-locally.md): a scripted board in the pixel office, with real test runs and submissions turned away.
 
 ## Work on a task
 

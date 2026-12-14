@@ -10,7 +10,6 @@ contracts/broadcast/
 *.log
 .DS_Store
 data/
-dist-demo/
 
 # scratch copy of the demo project that the simulated CI tests in
 .ci-hashwick/

@@ -6,7 +6,7 @@ The escrow both used: [`0x0439de78cf41211128452e1e7cc71b305edc9c73`](https://tes
 
 ## Two tasks through the studio
 
-Run with `npm run studio -- --live`. Each identity is a separate GitHub account or App, and a model wrote the proposals and the change through the Claude Code CLI. The first task was a documentation change:
+Run with `npm run studio`. Each identity is a separate GitHub account or App, and a model wrote the proposals and the change through the Claude Code CLI. The first task was a documentation change:
 
 | Step | What happened | Where to look |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ The second task was a code change, taken through the same steps:
 | --- | --- | --- |
 | Issue | "Sandbox status should print the escrow contract address" | [Issue #80](https://github.com/BrianSeong99/journeyman/issues/80) |
 | Fund | 0.05 USDC locked in escrow | [Escrow transaction](https://testnet.arcscan.app/tx/0x7f39f3980a925647a5f6544e60bb3e5a75d4beefa83bcf248114f91af1b31285) |
-| Work | The assigned contributor changed `server/scripts/sandbox.ts` (two lines added, one removed) | [Pull request #81](https://github.com/BrianSeong99/journeyman/pull/81) |
+| Work | The assigned contributor changed `server/scripts/sandbox.ts`, a terminal tool that has since been removed (two lines added, one removed) | [Pull request #81](https://github.com/BrianSeong99/journeyman/pull/81) |
 | Pay | Merged after the branch was type-checked and `npm run sandbox -- status` was run against it; 0.05 USDC left escrow | [Payout transaction](https://testnet.arcscan.app/tx/0x4905bd2543edcbc3b60ae8deeffb4c911c4fe737e415c05003732a164febe7eb) |
 
 ### What these runs do not show

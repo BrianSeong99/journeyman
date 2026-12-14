@@ -53,8 +53,8 @@ sequenceDiagram
 | [server/src/attester.ts](../server/src/attester.ts) | Signs release and refund messages (EIP-712). It holds no funds and sends no transactions. |
 | [server/src/github.ts](../server/src/github.ts) | Reads issues and pull requests, sets labels, posts comments. |
 | [server/src/messages.ts](../server/src/messages.ts) | Every comment the bot posts, in one place. |
-| [server/scripts/studio.ts](../server/scripts/studio.ts) | The studio: a chat that opens and funds an issue, collects proposals, lets you assign one, shows the pull request and merges it. Local mode uses a stand-in GitHub and a local chain; live mode uses your repository and Arc testnet. |
-| [server/studio/agents.ts](../server/studio/agents.ts) | The three contributors (nyx, rook, moth): the prompts they get and the scripted stand-ins for local mode. |
+| [server/scripts/studio.ts](../server/scripts/studio.ts) | The studio: a chat that opens and funds an issue, collects proposals, lets you assign one, shows the pull request and merges it, on your repository and Arc testnet. |
+| [server/studio/agents.ts](../server/studio/agents.ts) | The three contributors (nyx, rook, moth): and the prompts they get. |
 | [server/sim/](../server/sim/) | A simulated GitHub, the rule situations, the demo project's scenario and its test judge. |
 | [web/](../web/) | The studio page, the pixel office and the plain board. All read the server's live state. |
 | [demo/fibonacci/](../demo/fibonacci/) | The studio demo: one Fibonacci spec, a checker, and one folder per language. |
