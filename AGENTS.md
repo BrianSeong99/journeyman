@@ -42,6 +42,7 @@ If `npm test` passes, the setup is right. Setup and the tests need no keys or ac
 | `server/test/` | Vitest tests; `helpers.ts` sets up a local chain and a fake GitHub |
 | `web/src/` | The studio page (`Studio.tsx`) and the pixel office |
 | `demo/` | Projects the demos pay for; see `demo/README.md` |
+| `blog/` | The blog post: a walkthrough of the build, with code |
 | `tutorial/` | How to use it, step by step |
 | `docs/` | `architecture.md` (design, trust, limits) and `evidence.md` (real runs and tests) |
 | `server/adopt/AGENTS.md` | The contributor rules that `npm run adopt` gives other repositories |

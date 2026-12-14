@@ -49,6 +49,7 @@ The [tutorial](tutorial/README.md) walks through each step, with a prompt you ca
 
 ## Learn more
 
+- **[The blog post](blog/README.md):** the walkthrough: why this exists, how x402 funds an issue (client, server and Circle's settle call), and how the merge pays out.
 - **[Tutorial](tutorial/README.md):** from a fresh clone to paid pull requests on your own repository, each step with a prompt for your coding agent. Step 5 runs the server on its own behind a webhook.
 - **[Architecture](docs/architecture.md):** how a task moves, the design decisions, who has to be trusted, and the known limits.
 - **[Evidence](docs/evidence.md):** every real run on GitHub and Arc testnet with its transactions, and what the tests cover.
