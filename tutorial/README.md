@@ -1,6 +1,6 @@
 # Tutorial: pay contributors when you merge
 
-Four short steps. By the end, an issue on your own repository carries a USDC reward on Arc, contributors send proposals, and the one you merge gets paid without ever creating an account with you.
+Four short steps, and an optional fifth. By the end, an issue on your own repository carries a USDC reward on Arc, contributors send proposals, and the one you merge gets paid without ever creating an account with you.
 
 | Step | What you do | Needs | Time |
 | --- | --- | --- | --- |
@@ -8,6 +8,7 @@ Four short steps. By the end, an issue on your own repository carries a USDC rew
 | [2. Prepare your repository](02-prepare-your-repository.md) | Add the task form, templates, labels and rules | Your GitHub repository | 10 min |
 | [3. Run the studio](03-run-the-studio.md) | Post and fund an issue, assign a proposal, merge and pay | Steps 1 and 2 | 15 min |
 | [4. Make it yours](04-make-it-yours.md) | Change what counts as done, and what to harden first | | |
+| [5. Run it without the studio](05-run-without-the-studio.md) | The server on its own, behind a GitHub webhook (optional) | Somewhere to host it, or ngrok | 20 min |
 
 Everything is real from the start: real issues and pull requests, a model reading your code, and USDC on Arc testnet, which costs nothing.
 

@@ -65,6 +65,6 @@ The studio saves its state in `server/data/`, so you can stop it with Ctrl+C and
 | A proposal or the work failed | Click **Try again** on the task; the error is shown on the card |
 | Port 8787 in use | `PORT=8788 npm run studio`, and open that port instead |
 
-To run the server on its own behind a GitHub webhook instead of the studio, see [self-host on Arc testnet](../docs/run-on-testnet.md).
+To run the server on its own behind a GitHub webhook instead of the studio, see [step 5](05-run-without-the-studio.md).
 
 Next: [make it yours](04-make-it-yours.md).

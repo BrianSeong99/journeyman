@@ -44,3 +44,5 @@ tests change.
 ```
 
 Built something on top of this? Open an issue on [the Journeyman repository](https://github.com/BrianSeong99/journeyman) and tell me. I might put a bounty on it.
+
+To run the server on its own, without the studio, see [step 5](05-run-without-the-studio.md).

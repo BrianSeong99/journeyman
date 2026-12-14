@@ -42,8 +42,9 @@ If `npm test` passes, the setup is right. Setup and the tests need no keys or ac
 | `server/test/` | Vitest tests; `helpers.ts` sets up a local chain and a fake GitHub |
 | `web/src/` | The studio page (`Studio.tsx`) and the pixel office |
 | `demo/` | Projects the demos pay for; see `demo/README.md` |
-| `docs/`, `tutorial/` | Documentation; start at `docs/README.md` |
-| `templates/AGENTS.md` | The contributor rules that `npm run adopt` gives other repositories |
+| `tutorial/` | How to use it, step by step |
+| `docs/` | `architecture.md` (design, trust, limits) and `evidence.md` (real runs and tests) |
+| `server/adopt/AGENTS.md` | The contributor rules that `npm run adopt` gives other repositories |
 
 To understand the code, read `docs/architecture.md`, then follow one payment: `x402.ts` → `client.ts` → `settle/circle.ts` → `service.ts` (`quote`, `fund`, `onPullMerged`, `releaseFor`) → `IssueEscrow.sol`.
 
@@ -59,4 +60,4 @@ To understand the code, read `docs/architecture.md`, then follow one payment: `x
 
 ## Working a funded issue here
 
-This repository takes paid contributions too. If you're here to earn a bounty, follow the rules in [templates/AGENTS.md](templates/AGENTS.md): propose first, `/claim` once assigned, and put `Fixes #N` and `Payout: 0x…` in the pull request description.
+This repository takes paid contributions too. If you're here to earn a bounty, follow the rules in [server/adopt/AGENTS.md](server/adopt/AGENTS.md): propose first, `/claim` once assigned, and put `Fixes #N` and `Payout: 0x…` in the pull request description.
