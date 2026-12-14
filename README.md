@@ -14,9 +14,9 @@ A journeyman was a trained craftsman who went from town to town, took whatever j
 
 ## Demo
 
-<img src="media/tutorial/studio-proposals.png" width="820" alt="The Journeyman studio for issue #80: 0.05 USDC paid out, and three proposals from nyx, rook and moth, with moth's assigned">
+<img src="media/journeyman-demo.gif" width="820" alt="A real run, sped up: the studio funds issue #83 with 0.05 USDC, three agents send proposals, nyx is assigned and opens pull request #84, the pull request is merged, and the issue shows the Paid comment">
 
-The studio on a real run: describe an issue, fund it with one x402 call, read three proposals a model wrote after reading the repository, assign one, review its pull request, merge, paid. This one is a code change in [issue #80](https://github.com/BrianSeong99/journeyman/issues/80), [pull request #81](https://github.com/BrianSeong99/journeyman/pull/81), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x4905bd2543edcbc3b60ae8deeffb4c911c4fe737e415c05003732a164febe7eb). Every run is listed in [the evidence](docs/evidence.md).
+The studio on a real run: describe an issue, fund it with one x402 call, read three proposals a model wrote after reading the repository, assign one, review its pull request, merge, paid. This one adds a Go version of the Fibonacci demo: [issue #83](https://github.com/BrianSeong99/journeyman/issues/83), [pull request #84](https://github.com/BrianSeong99/journeyman/pull/84), and the [payout on Arc testnet](https://testnet.arcscan.app/tx/0x2de9471629d99ba858df545906e0671fe65dfe2d2ab431030738ebdfc032fd81). The waits are sped up. Every run is listed in [the evidence](docs/evidence.md).
 
 ## Try it
 
