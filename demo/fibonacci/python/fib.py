@@ -14,7 +14,10 @@ def main():
     arg = sys.argv[1]
     if not arg or not all("0" <= c <= "9" for c in arg):
         fail()
-    n = int(arg)
+    digits = arg.lstrip("0") or "0"
+    if len(digits) > 2:
+        fail()
+    n = int(digits)
     if n > 90:
         fail()
     a, b = 0, 1
