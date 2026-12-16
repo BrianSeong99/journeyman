@@ -5,7 +5,7 @@ A small project for demonstrating Journeyman. The spec is fixed and tiny, so eve
 | Language | Folder | Status |
 | --- | --- | --- |
 | TypeScript | [typescript/](typescript/) | Done |
-| Python | `python/` | Open for a contributor |
+| Python | `python/` | Done |
 | Rust | `rust/` | Open for a contributor |
 | Go | `go/` | Open for a contributor |
 | Ruby | `ruby/` | Open for a contributor |
