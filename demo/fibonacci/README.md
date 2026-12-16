@@ -8,7 +8,7 @@ A small project for demonstrating Journeyman. The spec is fixed and tiny, so eve
 | Python | `python/` | Open for a contributor |
 | Rust | `rust/` | Open for a contributor |
 | Go | `go/` | Open for a contributor |
-| Ruby | `ruby/` | Open for a contributor |
+| Ruby | `ruby/` | Done |
 | Java | `java/` | Open for a contributor |
 
 ## The spec
